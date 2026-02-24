@@ -1,0 +1,758 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Crusoe Energy — Engineering PM Hub</title>
+  <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body { margin: 0; font-family: 'IBM Plex Mono', 'Courier New', monospace; background: #f8fafc; }
+    * { box-sizing: border-box; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #f1f5f9; }
+    ::-webkit-scrollbar-thumb { background: #94a3b8; border-radius: 3px; }
+    select { appearance: auto; }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+  <script type="text/babel" data-presets="react">
+const {useState, useEffect} = React;
+
+// ─── HELPERS ─────────────────────────────────────────────────────────────────
+const TODAY = new Date("2026-02-23");
+const daysOut = (d) => {
+  if (!d || d === "TBD" || d === "—" || d === "Complete") return null;
+  const dt = new Date(d.replace(/^~/, ""));
+  return isNaN(dt) ? null : Math.round((dt - TODAY) / 86400000);
+};
+const urgency = (d, poAuth) => {
+  if (!poAuth) return "none";
+  if (d === null) return "future";
+  if (d < 0) return "overdue";
+  if (d < 14) return "soon";
+  if (d < 31) return "watch";
+  return "future";
+};
+const U = {
+  overdue:{ row:"border-l-4 border-red-500 bg-red-50",     dot:"bg-red-500",    badge:"bg-red-600 text-white",     txt:"text-red-700"    },
+  soon:   { row:"border-l-4 border-orange-400 bg-orange-50", dot:"bg-orange-400", badge:"bg-orange-500 text-white",  txt:"text-orange-700" },
+  watch:  { row:"border-l-4 border-amber-400 bg-amber-50",  dot:"bg-amber-400",  badge:"bg-amber-500 text-white",   txt:"text-amber-700"  },
+  future: { row:"border-l-4 border-green-400 bg-white",     dot:"bg-green-400",  badge:"bg-green-600 text-white",   txt:"text-green-700"  },
+  none:   { row:"border-l-4 border-slate-300 bg-slate-50",  dot:"bg-slate-300",  badge:"bg-slate-400 text-white",   txt:"text-slate-500"  },
+};
+const SC = { "Not Started":"bg-slate-100 text-slate-600","In Progress":"bg-blue-100 text-blue-800","Blocked":"bg-red-100 text-red-800","Complete":"bg-green-100 text-green-800","Open":"bg-orange-100 text-orange-700","Received":"bg-green-100 text-green-700","On Hold":"bg-slate-200 text-slate-600" };
+const gid = () => `x${Date.now().toString(36)}${Math.random().toString(36).slice(2,5)}`;
+const STORE = "crusoe_pm_v4";
+const persist = async (d) => { try { localStorage.setItem(STORE, JSON.stringify(d)); } catch(e){} };
+const recall  = async () => { try { const v = localStorage.getItem(STORE); return v ? JSON.parse(v) : null; } catch(e){ return null; } };
+
+// ─── SEED TASKS (hierarchical) ───────────────────────────────────────────────
+// type: "task" = phase-level parent | "subtask" = engineering task | "drawing" = specific deliverable doc
+// parentId: null = top-level | "d04" etc = child of that parent
+const T0 = [
+  // ══════════════ DUROC ══════════════
+  // 0.4 Architecture
+  {id:"d04",  proj:"Duroc",    ph:"0",wbs:"0.4",    pid:null,  type:"task",    pri:"P2",   title:"Develop High-Level Control System Architecture (BPCS, SIS, F&G, Network)", owner:"Willis Carron",   sup:"Trent Boudreaux",  st:"In Progress",due:"2026-03-06",blk:"GE/Dynamis vendor P&IDs still outstanding",po:true,phAuth:"Phase 0",pct:40,notes:"25d task. Drives all downstream design."},
+  {id:"d04a", proj:"Duroc",    ph:"0",wbs:"0.4.a",  pid:"d04", type:"subtask", pri:"P2.1", title:"Control system plot plan markup — panel locations, e-house, MCR layout on site plan", owner:"Willis Carron",   sup:"Austin Lawrence",  st:"In Progress",due:"2026-02-20",blk:"Need latest site plan revision 02/19",po:true,phAuth:"Phase 0",pct:10,notes:"For 8:00 MST I&C Meeting"},
+  {id:"d04b", proj:"Duroc",    ph:"0",wbs:"0.4.b",  pid:"d04", type:"subtask", pri:"P2.1", title:"Cable tray routing diagram — primary pathways e-houses, gen blocks, MCR", owner:"Willis Carron",   sup:"Austin Lawrence",  st:"Not Started",due:"2026-02-27",blk:"Depends on plot plan markup",po:true,phAuth:"Phase 0",pct:0,notes:""},
+  {id:"d04c", proj:"Duroc",    ph:"0",wbs:"0.4.c",  pid:"d04", type:"subtask", pri:"P2.1", title:"Conduit schedule (prelim) — conduit types, sizes, fill calculations",  owner:"Willis Carron",   sup:"Austin Lawrence",  st:"Not Started",due:"2026-02-27",blk:"Depends on cable tray routing",po:true,phAuth:"Phase 0",pct:0,notes:""},
+  {id:"d04d", proj:"Duroc",    ph:"0",wbs:"0.4.d",  pid:"d04", type:"subtask", pri:"P2.1", title:"Junction box location plan — JB placement at gen blocks and BOP areas", owner:"Willis Carron",   sup:"Austin Lawrence",  st:"Not Started",due:"2026-03-06",blk:"",po:true,phAuth:"Phase 0",pct:0,notes:""},
+  {id:"d04e", proj:"Duroc",    ph:"0",wbs:"0.4.e",  pid:"d04", type:"subtask", pri:"P2.1", title:"Cable schedule (prelim) — cable types, lengths, routing assignments",   owner:"Willis Carron",   sup:"Austin Lawrence",  st:"Not Started",due:"2026-03-06",blk:"",po:true,phAuth:"Phase 0",pct:0,notes:""},
+  {id:"d04f", proj:"Duroc",    ph:"0",wbs:"0.4.f",  pid:"d04", type:"subtask", pri:"P2.1", title:"Fiber optic backbone routing — singlemode fiber paths for SEL/network", owner:"Willis Carron",   sup:"Austin Lawrence",  st:"Not Started",due:"2026-03-06",blk:"SEL network arch must precede",po:true,phAuth:"Phase 0",pct:0,notes:"Singlemode fiber everywhere per standard"},
+  {id:"d04g", proj:"Duroc",    ph:"0",wbs:"0.4.g",  pid:"d04", type:"subtask", pri:"P2.2", title:"Ignition Gateway topology — primary, backup, and edge gateway placement",owner:"Trent Boudreaux", sup:"Dan Coffelt",      st:"In Progress",due:"2026-02-20",blk:"Need expected format from Parry; Shawn to schedule meeting",po:true,phAuth:"Phase 0",pct:0,notes:""},
+  {id:"d04h", proj:"Duroc",    ph:"0",wbs:"0.4.h",  pid:"d04", type:"subtask", pri:"P2.2", title:"Tag structure / naming convention — tag provider hierarchy and naming standard", owner:"Trent Boudreaux", sup:"Dan Coffelt",      st:"Not Started",due:"2026-02-27",blk:"",po:true,phAuth:"Phase 0",pct:0,notes:""},
+  {id:"d04i", proj:"Duroc",    ph:"0",wbs:"0.4.i",  pid:"d04", type:"subtask", pri:"P2.2", title:"Client deployment strategy — Vision vs Perspective, thin clients vs OWS/EWS", owner:"Trent Boudreaux", sup:"Dan Coffelt",      st:"Not Started",due:"2026-02-27",blk:"",po:true,phAuth:"Phase 0",pct:0,notes:""},
+  {id:"d04j", proj:"Duroc",    ph:"0",wbs:"0.4.j",  pid:"d04", type:"subtask", pri:"P2.2", title:"Ignition-to-PLC comms architecture — OPC-UA paths, driver config, polling rates", owner:"Trent Boudreaux", sup:"Willis Carron",    st:"Not Started",due:"2026-03-06",blk:"",po:true,phAuth:"Phase 0",pct:0,notes:""},
+  {id:"d04k", proj:"Duroc",    ph:"0",wbs:"0.4.k",  pid:"d04", type:"subtask", pri:"P2.2", title:"3rd-party integration method — MQTT/Sparkplug B, GOOSE, or OPC for SEL/On.Energy/Dynamis", owner:"Trent Boudreaux", sup:"Willis Carron",    st:"Not Started",due:"2026-03-06",blk:"Depends on vendor network req (P2.3)",po:true,phAuth:"Phase 0",pct:0,notes:""},
+  {id:"d04l", proj:"Duroc",    ph:"0",wbs:"0.4.l",  pid:"d04", type:"subtask", pri:"P2.2", title:"Historian / data retention architecture — tag historian, store-and-forward strategy", owner:"Trent Boudreaux", sup:"Dan Coffelt",      st:"Not Started",due:"2026-03-06",blk:"",po:true,phAuth:"Phase 0",pct:0,notes:""},
+  {id:"d04m", proj:"Duroc",    ph:"0",wbs:"0.4.m",  pid:"d04", type:"subtask", pri:"P2.2", title:"Alarm pipeline design — notification routing, shelving, escalation",    owner:"Trent Boudreaux", sup:"Dan Coffelt",      st:"Not Started",due:"2026-03-06",blk:"",po:true,phAuth:"Phase 0",pct:0,notes:""},
+  {id:"d04n", proj:"Duroc",    ph:"0",wbs:"0.4.n",  pid:"d04", type:"subtask", pri:"P2.2", title:"Security / user role framework — auth source, role hierarchy, audit logging", owner:"Trent Boudreaux", sup:"Willis Carron",    st:"Not Started",due:"2026-03-06",blk:"",po:true,phAuth:"Phase 0",pct:0,notes:""},
+  {id:"d04o", proj:"Duroc",    ph:"0",wbs:"0.4.o",  pid:"d04", type:"subtask", pri:"P2.3", title:"SEL network interface spec — protocol, port count, bandwidth, latency",  owner:"Willis Carron",   sup:"Steve Jozwiak",    st:"Not Started",due:"2026-02-20",blk:"SEL meeting 02/18 — no PO for SEL yet",po:true,phAuth:"Phase 0",pct:0,notes:""},
+  {id:"d04p", proj:"Duroc",    ph:"0",wbs:"0.4.p",  pid:"d04", type:"subtask", pri:"P2.3", title:"On.Energy (MV BESS) interface spec — GOOSE protocol verification",       owner:"Willis Carron",   sup:"Shawn Meredith",   st:"Not Started",due:"2026-02-20",blk:"",po:true,phAuth:"Phase 0",pct:0,notes:""},
+  {id:"d04q", proj:"Duroc",    ph:"0",wbs:"0.4.q",  pid:"d04", type:"subtask", pri:"P2.3", title:"GE LM2500 interface spec — turbine control network requirements (27 units)", owner:"Willis Carron",   sup:"Steve Jozwiak",    st:"Not Started",due:"2026-02-27",blk:"Awaiting GE vendor data",po:true,phAuth:"Phase 0",pct:0,notes:""},
+  {id:"d04r", proj:"Duroc",    ph:"0",wbs:"0.4.r",  pid:"d04", type:"subtask", pri:"P2.3", title:"Dynamis DT35 interface spec — turbine control network requirements (12 units)", owner:"Willis Carron",   sup:"Steve Jozwiak",    st:"Not Started",due:"2026-02-27",blk:"Meeting held 02/17",po:true,phAuth:"Phase 0",pct:0,notes:""},
+  {id:"d04s", proj:"Duroc",    ph:"0",wbs:"0.4.s",  pid:"d04", type:"subtask", pri:"P2.3", title:"Vendor network compatibility matrix — protocol/port/firewall all vendors", owner:"Willis Carron",   sup:"Steve Jozwiak",    st:"Not Started",due:"2026-03-06",blk:"Depends on individual specs above",po:true,phAuth:"Phase 0",pct:0,notes:""},
+  {id:"d04t", proj:"Duroc",    ph:"0",wbs:"0.4.t",  pid:"d04", type:"subtask", pri:"P2.4", title:"Access control system topology — reader locations, controllers, head-end", owner:"Willis Carron",   sup:"Mark McKinney",    st:"Not Started",due:"2026-02-20",blk:"Corey to engage Mark McKinney",po:true,phAuth:"Phase 0",pct:0,notes:"Proposal excludes physical security equip"},
+  {id:"d04u", proj:"Duroc",    ph:"0",wbs:"0.4.u",  pid:"d04", type:"subtask", pri:"P2.4", title:"Security camera / CCTV network — camera placement, NVR/VMS requirements", owner:"Willis Carron",   sup:"Mark McKinney",    st:"Not Started",due:"2026-02-27",blk:"",po:true,phAuth:"Phase 0",pct:0,notes:""},
+  {id:"d04v", proj:"Duroc",    ph:"0",wbs:"0.4.v",  pid:"d04", type:"subtask", pri:"P2.4", title:"Security network segmentation — VLAN/firewall separation from process",   owner:"Willis Carron",   sup:"Mark McKinney",    st:"Not Started",due:"2026-03-06",blk:"",po:true,phAuth:"Phase 0",pct:0,notes:""},
+  {id:"d04w", proj:"Duroc",    ph:"0",wbs:"0.4.w",  pid:"d04", type:"subtask", pri:"P2.5", title:"SEL relay network topology — relay-to-relay and relay-to-controller paths", owner:"Shawn Meredith",  sup:"—",                st:"Not Started",due:"2026-03-06",blk:"SEL meeting held 02/18",po:true,phAuth:"Phase 0",pct:0,notes:""},
+  {id:"d04x", proj:"Duroc",    ph:"0",wbs:"0.4.x",  pid:"d04", type:"subtask", pri:"P2.5", title:"Microgrid controller placement & redundancy — RTAC locations and failover", owner:"Shawn Meredith",  sup:"—",                st:"Not Started",due:"2026-03-06",blk:"",po:true,phAuth:"Phase 0",pct:0,notes:""},
+  {id:"d04y", proj:"Duroc",    ph:"0",wbs:"0.4.y",  pid:"d04", type:"subtask", pri:"P2.5", title:"IEC 61850 / GOOSE messaging map — publisher-subscriber relationships",     owner:"Shawn Meredith",  sup:"—",                st:"Not Started",due:"2026-03-06",blk:"",po:true,phAuth:"Phase 0",pct:0,notes:""},
+  {id:"d04z", proj:"Duroc",    ph:"0",wbs:"0.4.z",  pid:"d04", type:"subtask", pri:"P2.5", title:"Time synchronization design — PTP/IRIG-B distribution to SEL devices",    owner:"Shawn Meredith",  sup:"—",                st:"Not Started",due:"2026-03-06",blk:"",po:true,phAuth:"Phase 0",pct:0,notes:""},
+  {id:"d04aa",proj:"Duroc",    ph:"0",wbs:"0.4.aa", pid:"d04", type:"subtask", pri:"P2.5", title:"SEL engineering access architecture — AcSELerator access, config management", owner:"Shawn Meredith",  sup:"—",                st:"Not Started",due:"2026-03-06",blk:"",po:true,phAuth:"Phase 0",pct:0,notes:""},
+  {id:"d04ab",proj:"Duroc",    ph:"0",wbs:"0.4.ab", pid:"d04", type:"subtask", pri:"P2.5", title:"Protection coordination interface — relay settings coordination with EPC/ICT", owner:"Shawn Meredith",  sup:"—",                st:"Not Started",due:"2026-03-06",blk:"",po:true,phAuth:"Phase 0",pct:0,notes:""},
+  // 0.5 RTU
+  {id:"d05",  proj:"Duroc",    ph:"0",wbs:"0.5",    pid:null,  type:"task",    pri:"P4",   title:"Preliminary Pipeline RTU, Flow Meter & Device Design", owner:"Steve Jozwiak",  sup:"Jason Burkett",    st:"In Progress",due:"2026-03-06",blk:"Awaiting pipeline P&ID from ICT; need Flexium pipe sizes (16 in @ ~880 PSI)",po:true,phAuth:"Phase 0",pct:0,notes:"18d task. Starts 02/16."},
+  {id:"d05a", proj:"Duroc",    ph:"0",wbs:"0.5.a",  pid:"d05", type:"subtask", pri:"P4.1", title:"RTU panel site location plan — with foundation detail on plot plan",  owner:"Jason Burkett",   sup:"Steve Jozwiak",    st:"In Progress",due:"2026-02-27",blk:"Need ICT plot plan",po:true,phAuth:"Phase 0",pct:0,notes:"IEW - Jason Burkett. Due ASAP per schedule."},
+  {id:"d05b", proj:"Duroc",    ph:"0",wbs:"0.5.b",  pid:"d05", type:"drawing",  pri:"P4.2", title:"RTU panel GA drawing — enclosure layout, dimensions, component placement", owner:"Steve Jozwiak",   sup:"TBD CAD",          st:"Not Started",due:"2026-03-06",blk:"Missing I/O list from EPC",po:true,phAuth:"Phase 0",pct:0,notes:"Campos spec for panels. All panels ferruled."},
+  {id:"d05c", proj:"Duroc",    ph:"0",wbs:"0.5.c",  pid:"d05", type:"drawing",  pri:"P4.2", title:"RTU power wiring — 120VAC/24VDC distribution, breakers, UPS, heater",  owner:"Steve Jozwiak",   sup:"TBD CAD",          st:"Not Started",due:"2026-03-06",blk:"",po:true,phAuth:"Phase 0",pct:0,notes:"Keep heater in panel"},
+  {id:"d05d", proj:"Duroc",    ph:"0",wbs:"0.5.d",  pid:"d05", type:"drawing",  pri:"P4.2", title:"RTU I/O wiring — Flexium strap-on flowmeter (need pipe sizes/datasheet)", owner:"Steve Jozwiak",   sup:"TBD CAD",          st:"Not Started",due:"2026-03-06",blk:"RFI E1b/E2b open — need Flexium datasheet and pipe specs",po:true,phAuth:"Phase 0",pct:0,notes:"16 in line @ 880 PSI est."},
+  {id:"d05e", proj:"Duroc",    ph:"0",wbs:"0.5.e",  pid:"d05", type:"drawing",  pri:"P4.2", title:"RTU I/O wiring — 2x PITs, 1x TIT (pressure and temp instruments)",       owner:"Steve Jozwiak",   sup:"TBD CAD",          st:"Not Started",due:"2026-03-06",blk:"",po:true,phAuth:"Phase 0",pct:0,notes:""},
+  {id:"d05f", proj:"Duroc",    ph:"0",wbs:"0.5.f",  pid:"d05", type:"drawing",  pri:"P4.2", title:"RTU I/O wiring — 3x ESD PBs (illuminated red) + valve 2xDO/2xDI",       owner:"Steve Jozwiak",   sup:"TBD CAD",          st:"Not Started",due:"2026-03-06",blk:"",po:true,phAuth:"Phase 0",pct:0,notes:"ESD PB = red channel. 3 ESD stations — typical drawing needed."},
+  {id:"d05g", proj:"Duroc",    ph:"0",wbs:"0.5.g",  pid:"d05", type:"drawing",  pri:"P4.2", title:"RTU I/O wiring — NNG Modbus Serial (Northern Natural Gas)",               owner:"Steve Jozwiak",   sup:"TBD CAD",          st:"Not Started",due:"2026-03-06",blk:"NNG serial protocol details needed",po:true,phAuth:"Phase 0",pct:0,notes:""},
+  {id:"d05h", proj:"Duroc",    ph:"0",wbs:"0.5.h",  pid:"d05", type:"drawing",  pri:"P4.2", title:"RTU I/O wiring — pig launcher grounding detail",                         owner:"Steve Jozwiak",   sup:"TBD CAD",          st:"Not Started",due:"2026-03-06",blk:"RFI C4 open — example from Tim needed",po:true,phAuth:"Phase 0",pct:0,notes:"Tim has specific requirement"},
+  {id:"d05i", proj:"Duroc",    ph:"0",wbs:"0.5.i",  pid:"d05", type:"subtask",  pri:"P4.3", title:"Telemetry / comms design — Ubiquiti radio, antenna grouping, Starlink TBD", owner:"Austin Lawrence", sup:"Steve Jozwiak",    st:"In Progress",due:"2026-03-06",blk:"Wait for Tim on Starlink; switch to Ubiquiti per Notes tab",po:true,phAuth:"Phase 0",pct:0,notes:"Group antennas all on one side"},
+  {id:"d05j", proj:"Duroc",    ph:"0",wbs:"0.5.j",  pid:"d05", type:"subtask",  pri:"P4",   title:"RTU panel BOM — components, terminations, hardware list",                  owner:"Steve Jozwiak",   sup:"TBD CAD",          st:"Not Started",due:"2026-03-06",blk:"",po:true,phAuth:"Phase 0",pct:0,notes:""},
+  // 0.6 I/O Count
+  {id:"d06",  proj:"Duroc",    ph:"0",wbs:"0.6",    pid:null,  type:"task",    pri:"P3",   title:"Preliminary I/O Count Validation & Scaling Review", owner:"Steve Jozwiak",  sup:"Resource",         st:"In Progress",due:"2026-02-27",blk:"GE LM2500 data requested 02/11 — awaiting GE. DT35 completely missing.",po:true,phAuth:"Phase 0",pct:25,notes:"25d task. Critical: feeds Panel GA Wave 1."},
+  {id:"d06a", proj:"Duroc",    ph:"0",wbs:"0.6.a",  pid:"d06", type:"subtask", pri:"P3.1", title:"BPCS I/O count — GE LM2500 turbine (27 units x typical I/O per unit)",   owner:"Steve Jozwiak",   sup:"Tim White",        st:"In Progress",due:"2026-02-27",blk:"Tim emailed Scott Neumuller 02/11 — awaiting response",po:true,phAuth:"Phase 0",pct:0,notes:""},
+  {id:"d06b", proj:"Duroc",    ph:"0",wbs:"0.6.b",  pid:"d06", type:"subtask", pri:"P3.1", title:"BPCS I/O count — Dynamis DT35 turbine (12 units x typical I/O per unit)", owner:"Steve Jozwiak",   sup:"Tim White",        st:"Not Started",due:"2026-02-27",blk:"Vendor docs completely outstanding — DT35 I/O unknown",po:true,phAuth:"Phase 0",pct:0,notes:""},
+  {id:"d06c", proj:"Duroc",    ph:"0",wbs:"0.6.c",  pid:"d06", type:"subtask", pri:"P3.1", title:"BPCS I/O count — SEL protection relay panels",                            owner:"Steve Jozwiak",   sup:"Resource",         st:"In Progress",due:"2026-02-27",blk:"Awaiting SEL panel count response (sent 02/11)",po:true,phAuth:"Phase 0",pct:0,notes:""},
+  {id:"d06d", proj:"Duroc",    ph:"0",wbs:"0.6.d",  pid:"d06", type:"subtask", pri:"P3.1", title:"BPCS I/O count — BOP systems (HVAC, fuel gas, lube, fire suppression)",   owner:"Steve Jozwiak",   sup:"Resource",         st:"In Progress",due:"2026-02-27",blk:"",po:true,phAuth:"Phase 0",pct:0,notes:""},
+  {id:"d06e", proj:"Duroc",    ph:"0",wbs:"0.6.e",  pid:"d06", type:"subtask", pri:"P3.1", title:"BPCS I/O count — GSU / Common Electrical Panel",                          owner:"Steve Jozwiak",   sup:"Resource",         st:"Not Started",due:"2026-02-27",blk:"",po:true,phAuth:"Phase 0",pct:0,notes:"Added in meeting"},
+  {id:"d06f", proj:"Duroc",    ph:"0",wbs:"0.6.f",  pid:"d06", type:"subtask", pri:"P3.1", title:"BPCS I/O count — Load Bank panel",                                        owner:"Steve Jozwiak",   sup:"Resource",         st:"Not Started",due:"2026-02-27",blk:"Load bank data in FileXchg — needs review",po:true,phAuth:"Phase 0",pct:0,notes:"RFI D1 open"},
+  {id:"d06g", proj:"Duroc",    ph:"0",wbs:"0.6.g",  pid:"d06", type:"subtask", pri:"P3.2", title:"BPCS prelim panel design — panel count, type, footprint per gen block",    owner:"Steve Jozwiak",   sup:"Resource",         st:"In Progress",due:"2026-02-27",blk:"Depends on I/O counts above",po:true,phAuth:"Phase 0",pct:0,notes:"Feeds Panel GA Wave 1 (due 03/06)"},
+  {id:"d06h", proj:"Duroc",    ph:"0",wbs:"0.6.h",  pid:"d06", type:"subtask", pri:"P3.3", title:"SIS scope definition — is SIS in TT scope? (SOW clarification required)",  owner:"Alexey Bossak",   sup:"Shawn Meredith",   st:"In Progress",due:"2026-02-27",blk:"CRITICAL: Crusoe must decide. Blocks ALL SIS work on both sites.",po:true,phAuth:"Phase 0",pct:0,notes:"Internal mtg 02/17, CRU mtg 02/18"},
+  {id:"d06i", proj:"Duroc",    ph:"0",wbs:"0.6.i",  pid:"d06", type:"subtask", pri:"P3.4", title:"SIS prelim I/O count (if in scope) — ESD, BMS, HIPPS points",              owner:"Alexey Bossak",   sup:"Resource",         st:"Not Started",due:"2026-02-27",blk:"BLOCKED by SIS scope decision (0.6.h)",po:true,phAuth:"Phase 0",pct:0,notes:""},
+  {id:"d06j", proj:"Duroc",    ph:"0",wbs:"0.6.j",  pid:"d06", type:"subtask", pri:"P3.4", title:"SIS prelim panel design (if in scope) — panel type, footprint, SIL basis",  owner:"Alexey Bossak",   sup:"Resource",         st:"Not Started",due:"2026-02-27",blk:"BLOCKED by SIS scope decision (0.6.h)",po:true,phAuth:"Phase 0",pct:0,notes:""},
+  {id:"d06k", proj:"Duroc",    ph:"0",wbs:"0.6.k",  pid:"d06", type:"subtask", pri:"P3.1", title:"I/O count summary spreadsheet — all systems, all gen blocks consolidated", owner:"Steve Jozwiak",   sup:"Resource",         st:"Not Started",due:"2026-02-27",blk:"Depends on all counts above",po:true,phAuth:"Phase 0",pct:0,notes:"Key Phase 0 deliverable document"},
+  // 0.7 3rd Party
+  {id:"d07",  proj:"Duroc",    ph:"0",wbs:"0.7",    pid:null,  type:"task",    pri:"P5",   title:"Identify 3rd Party Package Interfaces", owner:"Resource TBD",  sup:"—",                st:"Not Started",due:"2026-03-13",blk:"Starts 02/16 — depends on vendor doc delivery. Need method to track received vs missing vendor info.",po:true,phAuth:"Phase 0",pct:0,notes:"25d task"},
+  {id:"d07a", proj:"Duroc",    ph:"0",wbs:"0.7.a",  pid:"d07", type:"subtask", pri:"P5.1", title:"SEL interface requirements document — protocol, I/O points, network needs", owner:"Shawn Meredith",  sup:"—",                st:"In Progress",due:"2026-02-27",blk:"SEL meeting 02/18. SEL does NOT have a PO.",po:true,phAuth:"Phase 0",pct:0,notes:""},
+  {id:"d07b", proj:"Duroc",    ph:"0",wbs:"0.7.b",  pid:"d07", type:"subtask", pri:"P5.2", title:"On.Energy (MV BESS) interface doc — GOOSE, SoC, load transfer scenarios", owner:"Shawn Meredith",  sup:"—",                st:"In Progress",due:"2026-02-17",blk:"Invited to I&C meetings; Shawn to set up intro call",po:true,phAuth:"Phase 0",pct:0,notes:""},
+  {id:"d07c", proj:"Duroc",    ph:"0",wbs:"0.7.c",  pid:"d07", type:"subtask", pri:"P5.3", title:"Dynamis DT35 interface doc — turbine control interface requirements",        owner:"Shawn Meredith",  sup:"—",                st:"In Progress",due:"2026-02-17",blk:"Meeting held 02/17",po:true,phAuth:"Phase 0",pct:10,notes:""},
+  {id:"d07d", proj:"Duroc",    ph:"0",wbs:"0.7.d",  pid:"d07", type:"subtask", pri:"P5.4", title:"GE (LM2500) interface doc — turbine control interface requirements",         owner:"Shawn Meredith",  sup:"—",                st:"Not Started",due:"2026-02-17",blk:"Shawn to find GE POC",po:true,phAuth:"Phase 0",pct:0,notes:""},
+  {id:"d07e", proj:"Duroc",    ph:"0",wbs:"0.7.e",  pid:"d07", type:"subtask", pri:"P5.5", title:"BPCS control narratives outline — startup/shutdown sequences, interlocks",   owner:"Resource TBD",    sup:"Andrew",           st:"Not Started",due:null,blk:"CL looking for resource 02/16",po:true,phAuth:"Phase 0",pct:0,notes:""},
+  {id:"d07f", proj:"Duroc",    ph:"0",wbs:"0.7.f",  pid:"d07", type:"subtask", pri:"P5.6", title:"Control narratives — SEL / On.Energy / Turbine vendor interfaces",           owner:"Resource TBD",    sup:"Andrew",           st:"Not Started",due:null,blk:"CL looking for resource",po:true,phAuth:"Phase 0",pct:0,notes:""},
+  {id:"d07g", proj:"Duroc",    ph:"0",wbs:"0.7.g",  pid:"d07", type:"subtask", pri:"P5.7", title:"C&E matrix (SIS) — cause and effect for ESD/BMS/HIPPS (if in scope)",       owner:"Alexey Bossak",   sup:"—",                st:"Not Started",due:null,blk:"BLOCKED by SIS scope decision",po:true,phAuth:"Phase 0",pct:0,notes:""},
+  {id:"d07h", proj:"Duroc",    ph:"0",wbs:"0.7.h",  pid:"d07", type:"subtask", pri:"P5.8", title:"Load bank interface doc — control interface, I/O, interlock requirements",   owner:"Resource TBD",    sup:"—",                st:"Not Started",due:"2026-02-20",blk:"Load bank data in FileXchg/Received needs review first",po:true,phAuth:"Phase 0",pct:0,notes:"RFI D1 open"},
+  {id:"d07i", proj:"Duroc",    ph:"0",wbs:"0.7.i",  pid:"d07", type:"subtask", pri:"P5",   title:"Vendor compatibility matrix — protocol/port/firewall summary all 3rd parties", owner:"Willis Carron",   sup:"Steve Jozwiak",    st:"Not Started",due:"2026-03-06",blk:"Depends on all individual interface docs above",po:true,phAuth:"Phase 0",pct:0,notes:""},
+  {id:"d07j", proj:"Duroc",    ph:"0",wbs:"0.7.j",  pid:"d07", type:"subtask", pri:"P5",   title:"Consolidated vendor RFI package — all outstanding vendor data requests",      owner:"Shawn Meredith",  sup:"Corey Lamb",       st:"Not Started",due:"2026-03-06",blk:"",po:true,phAuth:"Phase 0",pct:0,notes:"NEED METHOD TO TRACK received vs missing"},
+  // 0.8 Scope Boundaries
+  {id:"d08",  proj:"Duroc",    ph:"0",wbs:"0.8",    pid:null,  type:"task",    pri:"P6",   title:"Clarify Instrumentation Scope Boundaries (EPC vs ACI)", owner:"TT / ICT",       sup:"Shawn, Rob, Corey",st:"Not Started",due:"2026-03-20",blk:"Starts 02/23 — SOW ambiguity on fire/security procurement",po:true,phAuth:"Phase 0",pct:0,notes:"25d task"},
+  {id:"d08a", proj:"Duroc",    ph:"0",wbs:"0.8.a",  pid:"d08", type:"subtask", pri:"P6.1", title:"F&G design scope matrix — who designs, procures, installs (TT vs ICT)",       owner:"Shawn Meredith",  sup:"Rob Crow",         st:"In Progress",due:"2026-02-21",blk:"",po:true,phAuth:"Phase 0",pct:0,notes:"Ricardo Belmontes preparing scope/fee for preliminary F&G design"},
+  {id:"d08b", proj:"Duroc",    ph:"0",wbs:"0.8.b",  pid:"d08", type:"subtask", pri:"P6.2", title:"Security hardware scope — cameras, card readers, intrusion: who procures",     owner:"Shawn Meredith",  sup:"Rob Crow",         st:"Not Started",due:"2026-02-17",blk:"Proposal specifically excludes — prefer not in our scope",po:true,phAuth:"Phase 0",pct:0,notes:"Prefer subcontract physical security"},
+  {id:"d08c", proj:"Duroc",    ph:"0",wbs:"0.8.c",  pid:"d08", type:"subtask", pri:"P6",   title:"EPC / ACI responsibility matrix — procurement ownership by system",             owner:"TT / ICT",        sup:"Shawn",            st:"Not Started",due:"2026-03-06",blk:"Depends on F&G and security scope decisions",po:true,phAuth:"Phase 0",pct:0,notes:""},
+  {id:"d08d", proj:"Duroc",    ph:"0",wbs:"0.8.d",  pid:"d08", type:"subtask", pri:"P6",   title:"Installer identification for F&G equipment — subcontractor list and approach",  owner:"Shawn Meredith",  sup:"—",                st:"Not Started",due:"2026-03-06",blk:"",po:true,phAuth:"Phase 0",pct:0,notes:""},
+  // 0.9-0.13 Deliverables & Gate
+  {id:"d09",  proj:"Duroc",    ph:"0",wbs:"0.9",    pid:null,  type:"task",    pri:"P10",  title:"Phase 0 Deliverables — 30% Package", owner:"Corey Lamb",     sup:"All",              st:"Not Started",due:"2026-03-09",blk:"Depends on 0.4–0.8 completion",po:true,phAuth:"Phase 0",pct:0,notes:"18d task"},
+  {id:"d09a", proj:"Duroc",    ph:"0",wbs:"0.9.a",  pid:"d09", type:"subtask", pri:"",     title:"BPCS Architecture document (network topology, panel arrangement, system diagram)", owner:"Willis Carron",   sup:"—",                st:"Not Started",due:"2026-03-09",blk:"Depends on 0.4 completion",po:true,phAuth:"Phase 0",pct:0,notes:""},
+  {id:"d09b", proj:"Duroc",    ph:"0",wbs:"0.9.b",  pid:"d09", type:"subtask", pri:"",     title:"SIS Architecture document (if in scope)",                                       owner:"Alexey Bossak",   sup:"—",                st:"In Progress",due:"2026-03-09",blk:"Need SIS scope clarification. 02/18: create top-5 meeting next week.",po:true,phAuth:"Phase 0",pct:0,notes:""},
+  {id:"d09c", proj:"Duroc",    ph:"0",wbs:"0.9.c",  pid:"d09", type:"subtask", pri:"",     title:"SCADA / HMI Architecture document (Ignition topology, client strategy, historian)", owner:"Trent Boudreaux", sup:"—",                st:"In Progress",due:"2026-03-09",blk:"",po:true,phAuth:"Phase 0",pct:0,notes:""},
+  {id:"d09d", proj:"Duroc",    ph:"0",wbs:"0.9.d",  pid:"d09", type:"subtask", pri:"",     title:"Enterprise / IT Architecture document (OT/IT boundary, Crusoe IT integration)", owner:"Willis Carron",   sup:"—",                st:"In Progress",due:"2026-03-09",blk:"Need Crusoe IT Standards (RFI P7.1 open)",po:true,phAuth:"Phase 0",pct:0,notes:""},
+  {id:"d09e", proj:"Duroc",    ph:"0",wbs:"0.9.e",  pid:"d09", type:"subtask", pri:"",     title:"3rd Party Interface report — SEL, GE, Dynamis, On.Energy, Load Bank",          owner:"Resource TBD",    sup:"—",                st:"Not Started",due:"2026-03-09",blk:"Depends on 0.7 completion",po:true,phAuth:"Phase 0",pct:0,notes:""},
+  {id:"d09f", proj:"Duroc",    ph:"0",wbs:"0.9.f",  pid:"d09", type:"subtask", pri:"",     title:"Preliminary I/O List spreadsheet — all systems, all gen blocks",                owner:"Steve Jozwiak",   sup:"—",                st:"In Progress",due:"2026-03-09",blk:"Depends on 0.6 completion",po:true,phAuth:"Phase 0",pct:0,notes:""},
+  {id:"d09g", proj:"Duroc",    ph:"0",wbs:"0.9.g",  pid:"d09", type:"subtask", pri:"",     title:"Preliminary Panel List — tag, type, location, gen block, fab wave",             owner:"Steve Jozwiak",   sup:"—",                st:"In Progress",due:"2026-03-09",blk:"Depends on 0.6 completion",po:true,phAuth:"Phase 0",pct:0,notes:""},
+  {id:"d09h", proj:"Duroc",    ph:"0",wbs:"0.9.h",  pid:"d09", type:"subtask", pri:"",     title:"Preliminary Control Narrative report — BPCS sequences/interlocks outline",      owner:"Resource TBD",    sup:"—",                st:"Not Started",due:"2026-03-09",blk:"Depends on 0.7; resource not identified",po:true,phAuth:"Phase 0",pct:0,notes:""},
+  {id:"d013", proj:"Duroc",    ph:"0",wbs:"0.13",   pid:null,  type:"task",    pri:"",     title:"Phase 0 Report + Class 4 Budget Estimate (Phases 1–7) — GATE: 04/03/2026",     owner:"TT",              sup:"All",              st:"Not Started",due:"2026-03-23",blk:"Depends on 0.9–0.12",po:true,phAuth:"Phase 0",pct:0,notes:"11d task. Gate to Phase 1 PO."},
+  // Phase 1 Panel GA — bleeding in now
+  {id:"d21",  proj:"Duroc",    ph:"1",wbs:"2.1",    pid:null,  type:"task",    pri:"P1",   title:"Panel GA & Sizing — Wave 1 (GB#1 Core, Catcher #1/#2, GB#7 Bus1, GB#2 Bus2, GB#6)", owner:"Steve Jozwiak",  sup:"—",                st:"In Progress",due:"2026-03-06",blk:"Final I/O count and arch definition pending",po:true,phAuth:"PHASE BLEED — needs Phase 1 PO auth",pct:10,notes:"CRITICAL PATH: Shop release 03/13 → Fab 05/29 → Ship Arvada 06/01 → E-01 energize 10/30/26"},
+  {id:"d21a", proj:"Duroc",    ph:"1",wbs:"2.1.a",  pid:"d21", type:"drawing",  pri:"P1",   title:"BOP Panel — GB#1 Core Bus: GA drawing, layout, component list",                owner:"Steve Jozwiak",   sup:"TBD CAD",          st:"In Progress",due:"2026-03-06",blk:"Pending I/O count (0.6) + arch (0.4)",po:true,phAuth:"PHASE BLEED",pct:10,notes:"3x LM2500"},
+  {id:"d21b", proj:"Duroc",    ph:"1",wbs:"2.1.b",  pid:"d21", type:"drawing",  pri:"P1",   title:"BOP Panel — Catcher #1/#2: GA drawing, layout, component list",                owner:"Steve Jozwiak",   sup:"TBD CAD",          st:"Not Started",due:"2026-03-06",blk:"",po:true,phAuth:"PHASE BLEED",pct:0,notes:""},
+  {id:"d21c", proj:"Duroc",    ph:"1",wbs:"2.1.c",  pid:"d21", type:"drawing",  pri:"P1",   title:"BOP Panel — GB#7 Bus 1: GA drawing, layout, component list",                   owner:"Steve Jozwiak",   sup:"TBD CAD",          st:"Not Started",due:"2026-03-06",blk:"",po:true,phAuth:"PHASE BLEED",pct:0,notes:"4x LM2500"},
+  {id:"d21d", proj:"Duroc",    ph:"1",wbs:"2.1.d",  pid:"d21", type:"drawing",  pri:"P1",   title:"BOP Panel — GB#2 Bus 2: GA drawing, layout, component list",                   owner:"Steve Jozwiak",   sup:"TBD CAD",          st:"Not Started",due:"2026-03-06",blk:"",po:true,phAuth:"PHASE BLEED",pct:0,notes:"4x LM2500"},
+  {id:"d21e", proj:"Duroc",    ph:"1",wbs:"2.1.e",  pid:"d21", type:"drawing",  pri:"P1",   title:"BOP Panel — GB#6 Catcher PP: GA drawing, layout, component list",              owner:"Steve Jozwiak",   sup:"TBD CAD",          st:"Not Started",due:"2026-03-06",blk:"",po:true,phAuth:"PHASE BLEED",pct:0,notes:"4x LM2500"},
+  {id:"d21f", proj:"Duroc",    ph:"1",wbs:"2.1.f",  pid:"d21", type:"drawing",  pri:"P1",   title:"BOP Panel — NH3 Area: GA drawing, layout, component list",                     owner:"Steve Jozwiak",   sup:"TBD CAD",          st:"Not Started",due:"2026-03-06",blk:"",po:true,phAuth:"PHASE BLEED",pct:0,notes:""},
+  {id:"d21g", proj:"Duroc",    ph:"1",wbs:"2.1.g",  pid:"d21", type:"drawing",  pri:"P1",   title:"BOP Panel — Load Bank: GA drawing, layout, component list",                    owner:"Steve Jozwiak",   sup:"TBD CAD",          st:"Not Started",due:"2026-03-06",blk:"RFI D1 open — load bank data needs review first",po:true,phAuth:"PHASE BLEED",pct:0,notes:""},
+  {id:"d21h", proj:"Duroc",    ph:"1",wbs:"2.1.h",  pid:"d21", type:"drawing",  pri:"P1",   title:"PLC Panel — Layout drawing (Rockwell ControlLogix)",                           owner:"Steve Jozwiak",   sup:"TBD CAD",          st:"Not Started",due:"2026-03-06",blk:"",po:true,phAuth:"PHASE BLEED",pct:0,notes:"Changed to Rockwell per Notes tab. All panels ferruled."},
+  {id:"d21i", proj:"Duroc",    ph:"1",wbs:"2.1.i",  pid:"d21", type:"drawing",  pri:"P1",   title:"PLC Panel — Power Wiring sheet 1 (120VAC distribution)",                      owner:"Steve Jozwiak",   sup:"TBD CAD",          st:"Not Started",due:"2026-03-06",blk:"",po:true,phAuth:"PHASE BLEED",pct:0,notes:""},
+  {id:"d21j", proj:"Duroc",    ph:"1",wbs:"2.1.j",  pid:"d21", type:"drawing",  pri:"P1",   title:"PLC Panel — Power Wiring sheet 2 (24VDC distribution)",                       owner:"Steve Jozwiak",   sup:"TBD CAD",          st:"Not Started",due:"2026-03-06",blk:"",po:true,phAuth:"PHASE BLEED",pct:0,notes:""},
+  {id:"d21k", proj:"Duroc",    ph:"1",wbs:"2.1.k",  pid:"d21", type:"drawing",  pri:"P1",   title:"PLC I/O Wiring — sheets 1-10 (digital and analog I/O wiring per rack)",       owner:"Steve Jozwiak",   sup:"TBD CAD",          st:"Not Started",due:"2026-03-06",blk:"Depends on finalized I/O count (0.6.k)",po:true,phAuth:"PHASE BLEED",pct:0,notes:"10 sheets per Automation tab breakdown"},
+  {id:"d21l", proj:"Duroc",    ph:"1",wbs:"2.1.l",  pid:"d21", type:"drawing",  pri:"P1",   title:"SIS Panel — Layout drawing (if in scope)",                                     owner:"Alexey Bossak",   sup:"TBD CAD",          st:"Not Started",due:"2026-03-06",blk:"BLOCKED by SIS scope decision (0.6.h)",po:true,phAuth:"PHASE BLEED",pct:0,notes:""},
+  {id:"d21m", proj:"Duroc",    ph:"1",wbs:"2.1.m",  pid:"d21", type:"drawing",  pri:"P1",   title:"SIS Panel — Power Wiring sheet 1",                                             owner:"Alexey Bossak",   sup:"TBD CAD",          st:"Not Started",due:"2026-03-06",blk:"BLOCKED by SIS scope decision",po:true,phAuth:"PHASE BLEED",pct:0,notes:""},
+  {id:"d21n", proj:"Duroc",    ph:"1",wbs:"2.1.n",  pid:"d21", type:"drawing",  pri:"P1",   title:"SIS I/O Wiring — sheets 1-4",                                                  owner:"Alexey Bossak",   sup:"TBD CAD",          st:"Not Started",due:"2026-03-06",blk:"BLOCKED by SIS scope decision",po:true,phAuth:"PHASE BLEED",pct:0,notes:""},
+  {id:"d21o", proj:"Duroc",    ph:"1",wbs:"2.1.o",  pid:"d21", type:"drawing",  pri:"P1",   title:"Security Panel — Layout, Power Wiring, Network & Details",                     owner:"Willis Carron",   sup:"TBD CAD",          st:"Not Started",due:"2026-03-06",blk:"Security scope TBD (P6.2); need Alphatech drawings (RFI C8)",po:true,phAuth:"PHASE BLEED",pct:0,notes:""},
+  {id:"d21p", proj:"Duroc",    ph:"1",wbs:"2.1.p",  pid:"d21", type:"drawing",  pri:"P1",   title:"ESD Comm Panel — Layout, Power Wiring, Network & Details",                     owner:"Steve Jozwiak",   sup:"TBD CAD",          st:"Not Started",due:"2026-03-06",blk:"",po:true,phAuth:"PHASE BLEED",pct:0,notes:"3 ESD PB stations — typical drawing needed"},
+  {id:"d22",  proj:"Duroc",    ph:"1",wbs:"2.2",    pid:null,  type:"task",    pri:"P8",   title:"Panel Shop Release — Wave 1 (CRITICAL: feeds 11-week fab)",                    owner:"TT / Crusoe",     sup:"—",                st:"Not Started",due:"2026-03-13",blk:"Blocked by Wave 1 GA completion (d21)",po:true,phAuth:"PHASE BLEED — needs Phase 1 PO auth",pct:0,notes:"Slip here = E-01 energization 10/30/26 at risk"},
+  // ══════════════ GOODNIGHT ══════════════
+  {id:"g04",  proj:"Goodnight",ph:"0",wbs:"0.4",    pid:null,  type:"task",    pri:"P2",   title:"Develop High-Level Control System Architecture (BPCS, SIS, F&G, Network)", owner:"Willis Carron",   sup:"—",                st:"In Progress",due:"2026-03-13",blk:"PE6000/DT46 vendor P&IDs outstanding",po:true,phAuth:"Phase 0",pct:10,notes:"25d task. Goodnight: 20 GTGs (PE6000 + DT46). EPC: Black and Veatch."},
+  {id:"g04a", proj:"Goodnight",ph:"0",wbs:"0.4.a",  pid:"g04", type:"subtask", pri:"P2.1", title:"Control system plot plan markup — panel locations, e-house, MCR (Amarillo)", owner:"Willis Carron",   sup:"Austin Lawrence",  st:"In Progress",due:"2026-03-13",blk:"Need latest B&V site revision",po:true,phAuth:"Phase 0",pct:50,notes:"E-house built at CI Arvada. Sequence: Block 5-4-2-3-1."},
+  {id:"g04b", proj:"Goodnight",ph:"0",wbs:"0.4.b",  pid:"g04", type:"subtask", pri:"P2.1", title:"Cable tray routing diagram — pathways e-houses, gen blocks, MCR",            owner:"Willis Carron",   sup:"Austin Lawrence",  st:"Not Started",due:"2026-03-20",blk:"",po:true,phAuth:"Phase 0",pct:0,notes:"Singlemode fiber everywhere"},
+  {id:"g04c", proj:"Goodnight",ph:"0",wbs:"0.4.c",  pid:"g04", type:"subtask", pri:"P2.1", title:"Conduit schedule (prelim) — types, sizes, fill",                             owner:"Willis Carron",   sup:"Austin Lawrence",  st:"Not Started",due:"2026-03-20",blk:"",po:true,phAuth:"Phase 0",pct:0,notes:""},
+  {id:"g04d", proj:"Goodnight",ph:"0",wbs:"0.4.d",  pid:"g04", type:"subtask", pri:"P2.2", title:"Ignition Gateway topology — primary, backup, edge gateways (Amarillo site)", owner:"Trent Boudreaux", sup:"Dan Coffelt",      st:"In Progress",due:"2026-03-13",blk:"",po:true,phAuth:"Phase 0",pct:0,notes:""},
+  {id:"g04e", proj:"Goodnight",ph:"0",wbs:"0.4.e",  pid:"g04", type:"subtask", pri:"P2.2", title:"Ignition-to-PLC comms — OPC-UA paths for PE6000/DT46 turbines",             owner:"Trent Boudreaux", sup:"Willis Carron",    st:"Not Started",due:"2026-03-13",blk:"Depends on vendor network req",po:true,phAuth:"Phase 0",pct:0,notes:""},
+  {id:"g04f", proj:"Goodnight",ph:"0",wbs:"0.4.f",  pid:"g04", type:"subtask", pri:"P2.3", title:"Pro-Energy PE6000 interface spec — network requirements",                     owner:"Willis Carron",   sup:"Steve Jozwiak",    st:"Not Started",due:"2026-03-13",blk:"Shawn to find POC at Pro-Energy",po:true,phAuth:"Phase 0",pct:0,notes:""},
+  {id:"g04g", proj:"Goodnight",ph:"0",wbs:"0.4.g",  pid:"g04", type:"subtask", pri:"P2.3", title:"Dynamis AMP DT46 interface spec — turbine control network requirements",      owner:"Willis Carron",   sup:"Steve Jozwiak",    st:"In Progress",due:"2026-03-13",blk:"Dynamis meeting scheduled 02/17",po:true,phAuth:"Phase 0",pct:0,notes:""},
+  {id:"g04h", proj:"Goodnight",ph:"0",wbs:"0.4.h",  pid:"g04", type:"subtask", pri:"P2.3", title:"SEL network interface spec — protocol, port count, bandwidth",                owner:"Willis Carron",   sup:"Steve Jozwiak",    st:"Not Started",due:"2026-03-13",blk:"SEL meeting pending",po:true,phAuth:"Phase 0",pct:0,notes:""},
+  {id:"g04i", proj:"Goodnight",ph:"0",wbs:"0.4.i",  pid:"g04", type:"subtask", pri:"P2.3", title:"On.Energy (MV BESS) interface spec — GOOSE, SoC, catcher scenarios",         owner:"Shawn Meredith",  sup:"—",                st:"In Progress",due:"2026-02-17",blk:"MV BESS UPS integration — define interface with On.Energy",po:true,phAuth:"Phase 0",pct:0,notes:""},
+  {id:"g04j", proj:"Goodnight",ph:"0",wbs:"0.4.j",  pid:"g04", type:"subtask", pri:"P2.4", title:"Security/Access Control Network — VLAN, camera, card reader topology",       owner:"Willis Carron",   sup:"Mark McKinney",    st:"Not Started",due:"2026-03-13",blk:"Corey to engage Mark McKinney",po:true,phAuth:"Phase 0",pct:0,notes:"Prefer to subcontract physical security equipment"},
+  {id:"g04k", proj:"Goodnight",ph:"0",wbs:"0.4.k",  pid:"g04", type:"subtask", pri:"P2.5", title:"SEL relay network topology — RTAC placement, IEC 61850/GOOSE, time sync",    owner:"Shawn Meredith",  sup:"—",                st:"Not Started",due:"2026-03-13",blk:"SEL coordination meeting pending",po:true,phAuth:"Phase 0",pct:0,notes:""},
+  {id:"g04l", proj:"Goodnight",ph:"0",wbs:"0.4.l",  pid:"g04", type:"subtask", pri:"P2.2", title:"Alarm pipeline design — notification routing, shelving, escalation",          owner:"Trent Boudreaux", sup:"Dan Coffelt",      st:"Not Started",due:"2026-03-13",blk:"",po:true,phAuth:"Phase 0",pct:0,notes:""},
+  {id:"g04m", proj:"Goodnight",ph:"0",wbs:"0.4.m",  pid:"g04", type:"subtask", pri:"P2.2", title:"Historian / data retention architecture — tag historian, store-and-forward",  owner:"Trent Boudreaux", sup:"Dan Coffelt",      st:"Not Started",due:"2026-03-13",blk:"",po:true,phAuth:"Phase 0",pct:0,notes:""},
+  // GN 0.5 RTU
+  {id:"g05",  proj:"Goodnight",ph:"0",wbs:"0.5",    pid:null,  type:"task",    pri:"P4",   title:"Preliminary Pipeline RTU, Flow Meter & Device Design", owner:"Steve Jozwiak",  sup:"Jason Burkett",    st:"In Progress",due:"2026-03-13",blk:"Need pipeline P&ID from B&V. 18d task starts 02/23.",po:true,phAuth:"Phase 0",pct:0,notes:""},
+  {id:"g05a", proj:"Goodnight",ph:"0",wbs:"0.5.a",  pid:"g05", type:"subtask", pri:"P4.1", title:"RTU panel site location on Amarillo plot plan with foundation detail",        owner:"Jason Burkett",   sup:"Steve Jozwiak",    st:"Not Started",due:"2026-03-13",blk:"Need B&V plot plan (RFI E2 open)",po:true,phAuth:"Phase 0",pct:0,notes:""},
+  {id:"g05b", proj:"Goodnight",ph:"0",wbs:"0.5.b",  pid:"g05", type:"drawing",  pri:"P4.2", title:"RTU panel GA drawing — Rockwell PLC layout, dimensions",                     owner:"Steve Jozwiak",   sup:"TBD CAD",          st:"Not Started",due:"2026-03-13",blk:"Missing I/O list; check with B&V",po:true,phAuth:"Phase 0",pct:0,notes:""},
+  {id:"g05c", proj:"Goodnight",ph:"0",wbs:"0.5.c",  pid:"g05", type:"drawing",  pri:"P4.2", title:"RTU I/O wiring — strap-on flowmeter, PITs, TITs, ESD valves/PBs",            owner:"Steve Jozwiak",   sup:"TBD CAD",          st:"Not Started",due:"2026-03-13",blk:"Need pipe sizes and Flexium datasheet (RFI C2, E1b, E2b)",po:true,phAuth:"Phase 0",pct:0,notes:""},
+  {id:"g05d", proj:"Goodnight",ph:"0",wbs:"0.5.d",  pid:"g05", type:"subtask",  pri:"P4.3", title:"Telemetry / comms design — Ubiquiti radio, fiber backbone, Starlink TBD",    owner:"Austin Lawrence", sup:"Steve Jozwiak",    st:"Not Started",due:"2026-03-13",blk:"",po:true,phAuth:"Phase 0",pct:0,notes:""},
+  // GN 0.6 I/O
+  {id:"g06",  proj:"Goodnight",ph:"0",wbs:"0.6",    pid:null,  type:"task",    pri:"P3",   title:"Preliminary I/O Count Validation & Scaling Review", owner:"Steve Jozwiak",  sup:"Resource",         st:"In Progress",due:"2026-03-13",blk:"DT46 vendor data incomplete. PE6000 data requested. P&IDs on ACC 02/19.",po:true,phAuth:"Phase 0",pct:15,notes:"25d task. Feeds Panel Design Wave 1 (due 05/08)."},
+  {id:"g06a", proj:"Goodnight",ph:"0",wbs:"0.6.a",  pid:"g06", type:"subtask", pri:"P3.1", title:"BPCS I/O count — Pro-Energy PE6000 turbine (typical x units per gen block)", owner:"Steve Jozwiak",   sup:"Tim White",        st:"In Progress",due:"2026-03-13",blk:"Tim emailed Scott Neumuller; P&IDs on ACC",po:true,phAuth:"Phase 0",pct:0,notes:"20 GTGs total"},
+  {id:"g06b", proj:"Goodnight",ph:"0",wbs:"0.6.b",  pid:"g06", type:"subtask", pri:"P3.1", title:"BPCS I/O count — Dynamis AMP DT46 turbine",                                  owner:"Steve Jozwiak",   sup:"Tim White",        st:"Not Started",due:"2026-03-20",blk:"Vendor docs completely outstanding — DT46 unknown",po:true,phAuth:"Phase 0",pct:0,notes:""},
+  {id:"g06c", proj:"Goodnight",ph:"0",wbs:"0.6.c",  pid:"g06", type:"subtask", pri:"P3.1", title:"BPCS I/O count — SEL relays, BOP systems, GSU, Load Bank",                   owner:"Steve Jozwiak",   sup:"Resource",         st:"In Progress",due:"2026-03-13",blk:"Awaiting SEL response",po:true,phAuth:"Phase 0",pct:0,notes:""},
+  {id:"g06d", proj:"Goodnight",ph:"0",wbs:"0.6.d",  pid:"g06", type:"subtask", pri:"P3.2", title:"BPCS prelim panel design — panel count and footprint per gen block",          owner:"Steve Jozwiak",   sup:"Resource",         st:"In Progress",due:"2026-03-13",blk:"Depends on I/O counts",po:true,phAuth:"Phase 0",pct:0,notes:"Feeds Panel Design Wave 1"},
+  {id:"g06e", proj:"Goodnight",ph:"0",wbs:"0.6.e",  pid:"g06", type:"subtask", pri:"P3.3", title:"SIS scope definition — is SIS in scope? (SOW clarification from Crusoe)",    owner:"Alexey Bossak",   sup:"Shawn Meredith",   st:"In Progress",due:"2026-03-13",blk:"BLOCKED pending Crusoe decision. Same as Duroc.",po:true,phAuth:"Phase 0",pct:0,notes:""},
+  {id:"g06f", proj:"Goodnight",ph:"0",wbs:"0.6.f",  pid:"g06", type:"subtask", pri:"P3.4", title:"SIS prelim I/O count and panel design (if in scope)",                         owner:"Alexey Bossak",   sup:"Resource",         st:"Not Started",due:"2026-03-13",blk:"BLOCKED by SIS scope decision",po:true,phAuth:"Phase 0",pct:0,notes:""},
+  {id:"g06g", proj:"Goodnight",ph:"0",wbs:"0.6.g",  pid:"g06", type:"subtask", pri:"P3.1", title:"Consolidated I/O count spreadsheet — all systems, all 5 gen blocks + Catcher", owner:"Steve Jozwiak",   sup:"Resource",         st:"Not Started",due:"2026-03-13",blk:"Depends on all counts above",po:true,phAuth:"Phase 0",pct:0,notes:""},
+  // GN 0.7 3rd party
+  {id:"g07",  proj:"Goodnight",ph:"0",wbs:"0.7",    pid:null,  type:"task",    pri:"P5",   title:"Identify 3rd Party Package Interfaces", owner:"Resource TBD",  sup:"—",                st:"Not Started",due:"2026-03-20",blk:"Starts 02/23 — depends on vendor doc delivery",po:true,phAuth:"Phase 0",pct:0,notes:"25d task"},
+  {id:"g07a", proj:"Goodnight",ph:"0",wbs:"0.7.a",  pid:"g07", type:"subtask", pri:"P5.1", title:"SEL interface requirements document",                                         owner:"Shawn Meredith",  sup:"—",                st:"In Progress",due:"2026-03-20",blk:"SEL meeting scheduled",po:true,phAuth:"Phase 0",pct:0,notes:""},
+  {id:"g07b", proj:"Goodnight",ph:"0",wbs:"0.7.b",  pid:"g07", type:"subtask", pri:"P5.2", title:"On.Energy (MV BESS) interface doc — GOOSE, load transfer, catcher scenarios", owner:"Shawn Meredith",  sup:"—",                st:"In Progress",due:"2026-02-17",blk:"",po:true,phAuth:"Phase 0",pct:0,notes:""},
+  {id:"g07c", proj:"Goodnight",ph:"0",wbs:"0.7.c",  pid:"g07", type:"subtask", pri:"P5.3", title:"Dynamis AMP DT46 interface doc",                                              owner:"Shawn Meredith",  sup:"—",                st:"In Progress",due:"2026-02-17",blk:"Meeting scheduled 02/17",po:true,phAuth:"Phase 0",pct:0,notes:""},
+  {id:"g07d", proj:"Goodnight",ph:"0",wbs:"0.7.d",  pid:"g07", type:"subtask", pri:"P5.4", title:"Pro-Energy PE6000 interface doc",                                              owner:"Shawn Meredith",  sup:"—",                st:"Not Started",due:"2026-02-17",blk:"Shawn to find POC",po:true,phAuth:"Phase 0",pct:0,notes:""},
+  {id:"g07e", proj:"Goodnight",ph:"0",wbs:"0.7.e",  pid:"g07", type:"subtask", pri:"P5.5", title:"BPCS and SIS control narratives outline — all turbine types",                  owner:"Resource TBD",    sup:"Andrew",           st:"Not Started",due:null,blk:"Resource not identified",po:true,phAuth:"Phase 0",pct:0,notes:""},
+  {id:"g07f", proj:"Goodnight",ph:"0",wbs:"0.7.f",  pid:"g07", type:"subtask", pri:"P5",   title:"Vendor compatibility matrix — all 3rd parties Goodnight site",                 owner:"Willis Carron",   sup:"Steve Jozwiak",    st:"Not Started",due:"2026-03-20",blk:"Depends on individual interface docs",po:true,phAuth:"Phase 0",pct:0,notes:""},
+  // GN 0.8 Scope
+  {id:"g08",  proj:"Goodnight",ph:"0",wbs:"0.8",    pid:null,  type:"task",    pri:"P6",   title:"Clarify Instrumentation Scope Boundaries (B&V vs TT)", owner:"TT / B&V",       sup:"Shawn, Rob, Corey",st:"Not Started",due:"2026-03-27",blk:"Starts 03/02 — SOW ambiguity",po:true,phAuth:"Phase 0",pct:0,notes:"25d task"},
+  {id:"g08a", proj:"Goodnight",ph:"0",wbs:"0.8.a",  pid:"g08", type:"subtask", pri:"P6.1", title:"F&G design scope matrix — B&V vs TT design/procure/install responsibility",   owner:"Shawn Meredith",  sup:"Rob Crow",         st:"In Progress",due:"2026-02-21",blk:"",po:true,phAuth:"Phase 0",pct:0,notes:""},
+  {id:"g08b", proj:"Goodnight",ph:"0",wbs:"0.8.b",  pid:"g08", type:"subtask", pri:"P6.2", title:"Security hardware scope — cameras, card readers: B&V vs TT",                  owner:"Shawn Meredith",  sup:"Rob Crow",         st:"Not Started",due:"2026-02-17",blk:"Proposal excludes physical security",po:true,phAuth:"Phase 0",pct:0,notes:""},
+  {id:"g08c", proj:"Goodnight",ph:"0",wbs:"0.8.c",  pid:"g08", type:"subtask", pri:"P6",   title:"MV BESS UPS integration and interface definition — SoC, load transfer",        owner:"TT",              sup:"Shawn Meredith",   st:"Not Started",due:"2026-03-27",blk:"",po:true,phAuth:"Phase 0",pct:0,notes:"Unique to Goodnight"},
+  // GN Phase 0 Deliverables
+  {id:"g09",  proj:"Goodnight",ph:"0",wbs:"0.9",    pid:null,  type:"task",    pri:"P9",   title:"Phase 0 Deliverables — 30% Package", owner:"Corey Lamb",     sup:"All",              st:"Not Started",due:"2026-04-03",blk:"Depends on 0.4–0.8 completion",po:true,phAuth:"Phase 0",pct:0,notes:"18d task"},
+  {id:"g09a", proj:"Goodnight",ph:"0",wbs:"0.9.a",  pid:"g09", type:"subtask", pri:"",     title:"BPCS Architecture document",                                                   owner:"Willis Carron",   sup:"—",                st:"Not Started",due:"2026-04-03",blk:"",po:true,phAuth:"Phase 0",pct:0,notes:""},
+  {id:"g09b", proj:"Goodnight",ph:"0",wbs:"0.9.b",  pid:"g09", type:"subtask", pri:"",     title:"SIS Architecture document (if in scope)",                                      owner:"Alexey Bossak",   sup:"—",                st:"Not Started",due:"2026-04-03",blk:"SIS scope decision needed",po:true,phAuth:"Phase 0",pct:0,notes:""},
+  {id:"g09c", proj:"Goodnight",ph:"0",wbs:"0.9.c",  pid:"g09", type:"subtask", pri:"",     title:"SCADA / HMI Architecture (Ignition)",                                          owner:"Trent Boudreaux", sup:"—",                st:"In Progress",due:"2026-04-03",blk:"",po:true,phAuth:"Phase 0",pct:0,notes:""},
+  {id:"g09d", proj:"Goodnight",ph:"0",wbs:"0.9.d",  pid:"g09", type:"subtask", pri:"",     title:"Enterprise / IT Architecture",                                                 owner:"Willis Carron",   sup:"—",                st:"In Progress",due:"2026-04-03",blk:"Need Crusoe IT Standards",po:true,phAuth:"Phase 0",pct:0,notes:""},
+  {id:"g09e", proj:"Goodnight",ph:"0",wbs:"0.9.e",  pid:"g09", type:"subtask", pri:"",     title:"Preliminary I/O List — all systems, all 5 gen blocks + Catcher",               owner:"Steve Jozwiak",   sup:"—",                st:"In Progress",due:"2026-04-03",blk:"Depends on 0.6",po:true,phAuth:"Phase 0",pct:0,notes:""},
+  {id:"g09f", proj:"Goodnight",ph:"0",wbs:"0.9.f",  pid:"g09", type:"subtask", pri:"",     title:"Preliminary Panel List",                                                       owner:"Steve Jozwiak",   sup:"—",                st:"In Progress",due:"2026-04-03",blk:"Depends on 0.6",po:true,phAuth:"Phase 0",pct:0,notes:""},
+  {id:"g09g", proj:"Goodnight",ph:"0",wbs:"0.9.g",  pid:"g09", type:"subtask", pri:"",     title:"3rd Party Interface report — all GN vendors",                                  owner:"Resource TBD",    sup:"—",                st:"Not Started",due:"2026-04-03",blk:"Depends on 0.7",po:true,phAuth:"Phase 0",pct:0,notes:""},
+  {id:"g09h", proj:"Goodnight",ph:"0",wbs:"0.9.h",  pid:"g09", type:"subtask", pri:"",     title:"Preliminary Control Narrative outline",                                        owner:"Resource TBD",    sup:"—",                st:"Not Started",due:"2026-04-03",blk:"Resource not identified",po:true,phAuth:"Phase 0",pct:0,notes:""},
+  {id:"g014", proj:"Goodnight",ph:"0",wbs:"0.14",   pid:null,  type:"task",    pri:"",     title:"Phase 0 Report + Class 4 Budget Estimate — GATE: 04/10/2026",                 owner:"TT",              sup:"All",              st:"Not Started",due:"2026-03-30",blk:"Depends on 0.9–0.13",po:true,phAuth:"Phase 0",pct:0,notes:"11d task. Gate to Phase 1 PO."},
+  // GN Phase 1 Wave 1
+  {id:"g21",  proj:"Goodnight",ph:"1",wbs:"2.1",    pid:null,  type:"task",    pri:"P1",   title:"Panel Design Package — Wave 1 (Catcher Bus + Gen Block 5)", owner:"Steve Jozwiak",  sup:"—",                st:"Not Started",due:"2026-05-08",blk:"Pending I/O count + arch. P&IDs on ACC 02/19.",po:true,phAuth:"PHASE BLEED — needs Phase 1 PO auth",pct:0,notes:"E-house at CI Arvada. Commission sequence: Block 5-4-2-3-1."},
+  {id:"g21a", proj:"Goodnight",ph:"1",wbs:"2.1.a",  pid:"g21", type:"drawing",  pri:"P1",   title:"BOP Panel — Catcher Bus: GA, layout, component list",                          owner:"Steve Jozwiak",   sup:"TBD CAD",          st:"Not Started",due:"2026-05-08",blk:"Depends on 0.6 I/O count",po:true,phAuth:"PHASE BLEED",pct:0,notes:""},
+  {id:"g21b", proj:"Goodnight",ph:"1",wbs:"2.1.b",  pid:"g21", type:"drawing",  pri:"P1",   title:"BOP Panel — Gen Block 5: GA, layout, component list",                          owner:"Steve Jozwiak",   sup:"TBD CAD",          st:"Not Started",due:"2026-05-08",blk:"",po:true,phAuth:"PHASE BLEED",pct:0,notes:""},
+  {id:"g21c", proj:"Goodnight",ph:"1",wbs:"2.1.c",  pid:"g21", type:"drawing",  pri:"P1",   title:"PLC Panel — Layout, Power Wiring (Rockwell ControlLogix)",                     owner:"Steve Jozwiak",   sup:"TBD CAD",          st:"Not Started",due:"2026-05-08",blk:"",po:true,phAuth:"PHASE BLEED",pct:0,notes:""},
+  {id:"g21d", proj:"Goodnight",ph:"1",wbs:"2.1.d",  pid:"g21", type:"drawing",  pri:"P1",   title:"PLC I/O Wiring sheets — PE6000 and DT46 I/O",                                  owner:"Steve Jozwiak",   sup:"TBD CAD",          st:"Not Started",due:"2026-05-08",blk:"Depends on finalized I/O count",po:true,phAuth:"PHASE BLEED",pct:0,notes:""},
+  {id:"g21e", proj:"Goodnight",ph:"1",wbs:"2.1.e",  pid:"g21", type:"drawing",  pri:"P1",   title:"SIS Panel — Layout, Power, I/O Wiring (if in scope)",                          owner:"Alexey Bossak",   sup:"TBD CAD",          st:"Not Started",due:"2026-05-08",blk:"BLOCKED by SIS scope decision",po:true,phAuth:"PHASE BLEED",pct:0,notes:""},
+  {id:"g21f", proj:"Goodnight",ph:"1",wbs:"2.1.f",  pid:"g21", type:"drawing",  pri:"P1",   title:"Security and ESD Comm Panels — Layout, Power, Network",                        owner:"Willis Carron",   sup:"TBD CAD",          st:"Not Started",due:"2026-05-08",blk:"Security scope TBD",po:true,phAuth:"PHASE BLEED",pct:0,notes:""},
+];
+
+const T0_RFIS = [
+  {id:"r01",ref:"A1",cat:"Crusoe — Engineering",desc:"I/O List for typical GTG BPCS Panels",                          d:"No",  g:"No",  r:"N/A",resp:"Tim White",         st:"Open",    notes:""},
+  {id:"r02",ref:"A2",cat:"Crusoe — Engineering",desc:"I/O List for typical GTG SIS Panels",                           d:"No",  g:"No",  r:"N/A",resp:"Tim White",         st:"Open",    notes:""},
+  {id:"r03",ref:"A3",cat:"Crusoe — Engineering",desc:"I/O List for BCPS BOP Panel (pg 53/54?)",                       d:"No",  g:"No",  r:"N/A",resp:"Tim White",         st:"Open",    notes:""},
+  {id:"r04",ref:"A4",cat:"Crusoe — Engineering",desc:"I/O List for SIS BOP Panel (pg 56/58/59/60?)",                  d:"No",  g:"No",  r:"N/A",resp:"Tim White",         st:"Open",    notes:""},
+  {id:"r05",ref:"A5",cat:"Crusoe — Engineering",desc:"I/O List for COMMON ELECTRICAL Panel",                          d:"No",  g:"No",  r:"N/A",resp:"Tim White",         st:"Open",    notes:"Added in meeting"},
+  {id:"r06",ref:"A6",cat:"Crusoe — Engineering",desc:"P&IDs for entire site",                                         d:"No",  g:"No",  r:"N/A",resp:"Tim White",         st:"Open",    notes:""},
+  {id:"r07",ref:"A7",cat:"Crusoe — Engineering",desc:"GPS Coordinates for site",                                      d:"No",  g:"No",  r:"No", resp:"—",                  st:"Open",    notes:""},
+  {id:"r08",ref:"B1",cat:"Crusoe — Design Drawings",desc:"Site Elevation Plan for radio study",                       d:"No",  g:"N/A", r:"No", resp:"—",                  st:"Open",    notes:""},
+  {id:"r09",ref:"B2",cat:"Crusoe — Design Drawings",desc:"3D Navisworks of site for radio",                           d:"Yes", g:"Yes", r:"N/A",resp:"—",                  st:"Received",notes:""},
+  {id:"r10",ref:"B3",cat:"Crusoe — Design Drawings",desc:"Plot Plan for site",                                        d:"Yes", g:"Yes", r:"N/A",resp:"—",                  st:"Received",notes:""},
+  {id:"r11",ref:"B4",cat:"Crusoe — Design Drawings",desc:"PDC Layout for panel sizing and insertion",                 d:"No",  g:"No",  r:"N/A",resp:"—",                  st:"Open",    notes:""},
+  {id:"r12",ref:"B5",cat:"Crusoe — Design Drawings",desc:"Drawings for security panel on light pole to replicate",   d:"No",  g:"No",  r:"N/A",resp:"Tim White",         st:"Open",    notes:""},
+  {id:"r13",ref:"B6",cat:"Crusoe — Design Drawings",desc:"Site Lighting Diagram / Plot Plan",                        d:"No",  g:"No",  r:"N/A",resp:"—",                  st:"Open",    notes:""},
+  {id:"r14",ref:"B7",cat:"Crusoe — Design Drawings",desc:"Security system drawings to accompany RTU Panel (DWG)",    d:"N/A", g:"N/A", r:"No", resp:"Tim White",         st:"Open",    notes:""},
+  {id:"r15",ref:"C1",cat:"Crusoe — Standards",desc:"Spec for Blade servers and config from Longhorn (starting point)",d:"No",  g:"No",  r:"N/A",resp:"—",                  st:"Open",    notes:""},
+  {id:"r16",ref:"C2",cat:"Crusoe — Standards",desc:"Strap-On Flowmeter Pipe Sizes and Flow Rates",                   d:"No",  g:"No",  r:"No", resp:"—",                  st:"Open",    notes:"May be 16 in line at 880 PSI"},
+  {id:"r17",ref:"C3",cat:"Crusoe — Standards",desc:"Fiber optic standard parts list and diagrams",                   d:"No",  g:"N/A", r:"N/A",resp:"—",                  st:"Open",    notes:"Singlemode everywhere"},
+  {id:"r18",ref:"C4",cat:"Crusoe — Standards",desc:"Example of pig launcher grounding",                              d:"N/A", g:"N/A", r:"No", resp:"Tim White",         st:"Open",    notes:"Tim has specific requirement"},
+  {id:"r19",ref:"C5",cat:"Crusoe — Standards",desc:"Detronics Fire detector mounting detail",                         d:"N/A", g:"N/A", r:"No", resp:"Tim White",         st:"Open",    notes:""},
+  {id:"r20",ref:"C6",cat:"Crusoe — Standards",desc:"Mounting hardware for cell antenna",                              d:"N/A", g:"N/A", r:"No", resp:"Tim White",         st:"Open",    notes:"Group antennas on one side"},
+  {id:"r21",ref:"C7",cat:"Crusoe — Standards",desc:"Send Campos Spec for panels",                                    d:"N/A", g:"N/A", r:"No", resp:"Tim White",         st:"Open",    notes:""},
+  {id:"r22",ref:"C8",cat:"Crusoe — Standards",desc:"Alphatech network design drawings for security (go-by)",         d:"No",  g:"No",  r:"N/A",resp:"Tim White",         st:"Open",    notes:""},
+  {id:"r23",ref:"E1",cat:"EPC",desc:"Black and Veatch — Building plans",                                             d:"N/A", g:"No",  r:"N/A",resp:"Matt Bayer (B&V)",  st:"Open",    notes:"Who?"},
+  {id:"r24",ref:"E2",cat:"EPC",desc:"Black and Veatch — Plot Plan",                                                  d:"N/A", g:"No",  r:"N/A",resp:"Matt Bayer (B&V)",  st:"Open",    notes:""},
+  {id:"r25",ref:"E3",cat:"EPC",desc:"Black and Veatch — Light Pole Plan",                                            d:"N/A", g:"No",  r:"N/A",resp:"Matt Bayer (B&V)",  st:"Open",    notes:""},
+  {id:"r26",ref:"E6",cat:"EPC",desc:"IC Thompson — Building plans",                                                  d:"No",  g:"N/A", r:"N/A",resp:"ICT",               st:"Open",    notes:""},
+  {id:"r27",ref:"E7",cat:"EPC",desc:"IC Thompson — Plot Plan",                                                       d:"No",  g:"N/A", r:"N/A",resp:"ICT",               st:"Open",    notes:""},
+  {id:"r28",ref:"E8",cat:"EPC",desc:"IC Thompson — Light Pole Plan",                                                 d:"No",  g:"N/A", r:"N/A",resp:"ICT",               st:"Open",    notes:""},
+  {id:"r29",ref:"D1",cat:"Vendor",desc:"I/O List and drawings for LOAD BANK Panel",                                  d:"No",  g:"No",  r:"N/A",resp:"Tim White",         st:"Open",    notes:"Who provides?"},
+  {id:"r30",ref:"D2",cat:"Vendor",desc:"I/O List and drawings for SEL System",                                       d:"No",  g:"No",  r:"N/A",resp:"—",                  st:"Open",    notes:"SEL has no PO"},
+  {id:"r31",ref:"D3",cat:"Vendor",desc:"Vendor Drawings — Duroc Generator (LM2500)",                                 d:"No",  g:"N/A", r:"N/A",resp:"—",                  st:"Open",    notes:""},
+  {id:"r32",ref:"D5",cat:"Vendor",desc:"Vendor Drawings — Goodnight Generator (PE6000)",                             d:"N/A", g:"No",  r:"N/A",resp:"—",                  st:"Open",    notes:""},
+  {id:"r33",ref:"D6",cat:"Vendor",desc:"Vendor Drawings — DT46 (Dynamis / AMP)",                                    d:"N/A", g:"No",  r:"N/A",resp:"—",                  st:"Open",    notes:""},
+  {id:"r34",ref:"E1b",cat:"Instrumentation",desc:"Datasheet for Flexium strap-on meter",                             d:"N/A", g:"N/A", r:"No", resp:"Rob Crow",          st:"Open",    notes:""},
+  {id:"r35",ref:"E2b",cat:"Instrumentation",desc:"Pipe sizes for Flexium — est. 16 in @ ~880 PSI",                   d:"N/A", g:"N/A", r:"No", resp:"Tim White",         st:"Open",    notes:""},
+  {id:"r36",ref:"F1",cat:"TT Deliverable",desc:"Installation detail for ultrasonic flowmeter (Flexium on RTU)",      d:"N/A", g:"N/A", r:"No", resp:"Corey Lamb",        st:"Open",    notes:"Can Corey provide starting point?"},
+];
+
+const T0_AI = [
+  {id:"a01",pri:"High",  grp:"B&V",    act:"Current P&ID version — provide latest revision",                          own:"Matt Bayer",           due:"2026-03-02",st:"In Progress",notes:"02/17 — Targeting 03/02. Heavy I/O from SG. Allen needs a few more weeks."},
+  {id:"a02",pri:"High",  grp:"B&V",    act:"Building plans for network architecture",                                  own:"Matt Bayer",           due:"Complete",  st:"Complete",   notes:"02/17 — B&V sent available floor plans"},
+  {id:"a03",pri:"High",  grp:"TT",     act:"SEL coordination — confirm interface requirements and GOOSE protocol",   own:"Shawn Meredith",       due:"2026-02-24",st:"In Progress",notes:"SEL meeting held 02/18. No PO for SEL yet."},
+  {id:"a04",pri:"High",  grp:"Crusoe", act:"SIS scope decision — is SIS in TT scope for Duroc AND Goodnight?",        own:"Tim White",            due:"2026-02-27",st:"Open",       notes:"BLOCKS Alexey Bossak. Blocks 0.6.h/0.6.i/0.6.j on both sites. Blocks all SIS panel drawings."},
+  {id:"a05",pri:"High",  grp:"On.Energy",act:"MV BESS interface definition — GOOSE, SoC, load transfer, catcher",   own:"Shawn Meredith",       due:"2026-02-24",st:"In Progress",notes:"Invited to I&C meetings. Shawn to set up intro call."},
+  {id:"a06",pri:"High",  grp:"TT",     act:"Ignition Architecture meeting — Tim/Dave/Trent/Dan Coffelt/Parry",        own:"Shawn Meredith",       due:"2026-02-24",st:"Open",       notes:"Trent wants expected format. Parry to provide instance."},
+  {id:"a07",pri:"High",  grp:"Crusoe", act:"RTU Panel PO — issue CRU-26-007 BEFORE end of February",                 own:"Tim White",            due:"2026-02-28",st:"Open",       notes:"Steve Jozwiak actively building with NO CONTRACT. End-of-Feb delivery. URGENT."},
+  {id:"a08",pri:"Medium",grp:"B&V",    act:"Confirm I/O estimate spreadsheet from SG team",                           own:"Matt Bayer",           due:"2026-03-06",st:"Open",       notes:"Estimating heavy I/O from SG — need number to size panels"},
+  {id:"a09",pri:"Medium",grp:"TT",     act:"F&G and security scope boundary matrix — send to EPC",                   own:"Shawn Meredith",       due:"2026-03-06",st:"In Progress",notes:"Ricardo Belmontes preparing F&G scope/fee"},
+  {id:"a10",pri:"Medium",grp:"Crusoe", act:"Crusoe IT Standards — share with Willis/Austin/Shawn",                   own:"Tim White / D.Salinas",due:"2026-02-27",st:"Open",       notes:"Willis blocked on network arch without this"},
+  {id:"a11",pri:"Medium",grp:"TT",     act:"Phase 1 PO authorization — get verbal/email for Panel GA bleed-in",      own:"Shawn Meredith",       due:"2026-03-09",st:"Open",       notes:"Panel GA is Phase 1 work starting now under Phase 0 PO. Needs Crusoe sign-off."},
+  {id:"a12",pri:"Low",   grp:"TT/CRU", act:"Weekly I&C meeting — invite On.Energy, confirm Dynamis attendance",      own:"Shawn Meredith",       due:"2026-02-24",st:"Open",       notes:"Standing Tuesday 2:00-3:00 PM MT"},
+];
+
+// ─── COMPOUND COMPONENTS ──────────────────────────────────────────────────────
+const Modal = ({ title, onClose, children }) => (
+  <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{background:"rgba(0,0,0,0.6)"}}>
+    <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto">
+      <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100">
+        <h3 className="font-bold text-slate-800 text-base">{title}</h3>
+        <button onClick={onClose} className="text-slate-400 hover:text-slate-600 text-2xl leading-none">×</button>
+      </div>
+      <div className="p-6">{children}</div>
+    </div>
+  </div>
+);
+const I = (p) => <input {...p} className={`w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400 ${p.className||""}`}/>;
+const S = ({children,...p}) => <select {...p} className={`w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400 ${p.className||""}`}>{children}</select>;
+const TA = (p) => <textarea {...p} rows={3} className={`w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400 resize-none ${p.className||""}`}/>;
+const F = ({label,children}) => <div className="mb-4"><label className="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1">{label}</label>{children}</div>;
+
+// ─── FORMS ────────────────────────────────────────────────────────────────────
+const TDEF = {proj:"Duroc",ph:"0",wbs:"",pid:null,type:"subtask",pri:"",title:"",owner:"",sup:"",st:"Not Started",due:"",blk:"",po:true,phAuth:"Phase 0",pct:0,notes:""};
+function TaskForm({init,allTasks,onSave,onClose}) {
+  const [f,setF] = useState({...TDEF,...init});
+  const set = (k,v) => setF(p=>({...p,[k]:v}));
+  const parents = allTasks.filter(t=>t.type==="task"&&t.proj===f.proj);
+  return (
+    <form onSubmit={e=>{e.preventDefault();onSave(f);}}>
+      <div className="grid grid-cols-2 gap-3">
+        <F label="Project"><S value={f.proj} onChange={e=>set("proj",e.target.value)}>
+          {["Duroc","Goodnight","RTU Panel","Longhorn"].map(p=><option key={p}>{p}</option>)}
+        </S></F>
+        <F label="Type"><S value={f.type} onChange={e=>set("type",e.target.value)}>
+          {["task","subtask","drawing"].map(t=><option key={t}>{t}</option>)}
+        </S></F>
+        <F label="Parent Task (if child)"><S value={f.pid||""} onChange={e=>set("pid",e.target.value||null)}>
+          <option value="">— top level —</option>
+          {parents.map(p=><option key={p.id} value={p.id}>{p.wbs} {p.title.slice(0,50)}</option>)}
+        </S></F>
+        <F label="WBS"><I value={f.wbs} onChange={e=>set("wbs",e.target.value)} placeholder="e.g. 0.4.a"/></F>
+        <F label="Owner"><I value={f.owner} onChange={e=>set("owner",e.target.value)}/></F>
+        <F label="Support"><I value={f.sup} onChange={e=>set("sup",e.target.value)}/></F>
+        <F label="Status"><S value={f.st} onChange={e=>set("st",e.target.value)}>
+          {["Not Started","In Progress","Blocked","Complete"].map(s=><option key={s}>{s}</option>)}
+        </S></F>
+        <F label="Due Date"><I type="date" value={f.due} onChange={e=>set("due",e.target.value)}/></F>
+        <F label="Priority"><I value={f.pri} onChange={e=>set("pri",e.target.value)} placeholder="P2.1"/></F>
+        <F label="% Complete"><I type="number" min={0} max={100} value={f.pct} onChange={e=>set("pct",+e.target.value)}/></F>
+      </div>
+      <F label="Task Title *"><I value={f.title} onChange={e=>set("title",e.target.value)} required/></F>
+      <F label="Blocker / Risk"><TA value={f.blk} onChange={e=>set("blk",e.target.value)}/></F>
+      <F label="Notes"><TA value={f.notes} onChange={e=>set("notes",e.target.value)}/></F>
+      <div className="flex items-center gap-3 mb-4">
+        <label className="flex items-center gap-2 text-sm cursor-pointer">
+          <input type="checkbox" checked={f.po} onChange={e=>set("po",e.target.checked)} className="rounded"/>
+          <span className="font-medium">PO Authorized</span>
+        </label>
+        <div className="flex-1"><F label="Phase Auth"><I value={f.phAuth} onChange={e=>set("phAuth",e.target.value)} className="text-xs"/></F></div>
+      </div>
+      <div className="flex gap-3"><button type="submit" className="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-2 rounded-xl text-sm">Save</button><button type="button" onClick={onClose} className="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold py-2 rounded-xl text-sm">Cancel</button></div>
+    </form>
+  );
+}
+
+function RfiForm({init,onSave,onClose}) {
+  const dfl={cat:"Crusoe — Engineering",desc:"",d:"No",g:"No",r:"N/A",resp:"",st:"Open",notes:""};
+  const [f,setF]=useState({...dfl,...init});
+  const set=(k,v)=>setF(p=>({...p,[k]:v}));
+  return (
+    <form onSubmit={e=>{e.preventDefault();onSave(f);}}>
+      <F label="Category"><S value={f.cat} onChange={e=>set("cat",e.target.value)}>
+        {["Crusoe — Engineering","Crusoe — Design Drawings","Crusoe — Standards","EPC","Vendor","Instrumentation","TT Deliverable"].map(c=><option key={c}>{c}</option>)}
+      </S></F>
+      <F label="Document / Item Requested *"><TA value={f.desc} onChange={e=>set("desc",e.target.value)} required/></F>
+      <div className="grid grid-cols-3 gap-3">
+        {[["d","Duroc"],["g","Goodnight"],["r","RTU/LH"]].map(([k,lbl])=>(
+          <F key={k} label={lbl}><S value={f[k]} onChange={e=>set(k,e.target.value)}>{["Yes","No","N/A"].map(o=><option key={o}>{o}</option>)}</S></F>
+        ))}
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        <F label="Responsible"><I value={f.resp} onChange={e=>set("resp",e.target.value)}/></F>
+        <F label="Status"><S value={f.st} onChange={e=>set("st",e.target.value)}>{["Open","Received","Partial","N/A"].map(s=><option key={s}>{s}</option>)}</S></F>
+      </div>
+      <F label="Notes"><TA value={f.notes} onChange={e=>set("notes",e.target.value)}/></F>
+      <div className="flex gap-3"><button type="submit" className="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-2 rounded-xl text-sm">Save</button><button type="button" onClick={onClose} className="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold py-2 rounded-xl text-sm">Cancel</button></div>
+    </form>
+  );
+}
+
+function ActionForm({init,onSave,onClose}) {
+  const dfl={pri:"Medium",grp:"TT",act:"",own:"",due:"",st:"Open",notes:""};
+  const [f,setF]=useState({...dfl,...init});
+  const set=(k,v)=>setF(p=>({...p,[k]:v}));
+  return (
+    <form onSubmit={e=>{e.preventDefault();onSave(f);}}>
+      <div className="grid grid-cols-2 gap-3">
+        <F label="Priority"><S value={f.pri} onChange={e=>set("pri",e.target.value)}>{["High","Medium","Low"].map(p=><option key={p}>{p}</option>)}</S></F>
+        <F label="Owner Group"><S value={f.grp} onChange={e=>set("grp",e.target.value)}>{["TT","B&V","Crusoe","On.Energy","SEL","Dynamis","ICT","CI","TT/CRU","Other"].map(g=><option key={g}>{g}</option>)}</S></F>
+        <F label="Owner (Person)"><I value={f.own} onChange={e=>set("own",e.target.value)}/></F>
+        <F label="Status"><S value={f.st} onChange={e=>set("st",e.target.value)}>{["Open","In Progress","Complete","Deferred"].map(s=><option key={s}>{s}</option>)}</S></F>
+        <F label="Due"><I value={f.due} onChange={e=>set("due",e.target.value)} placeholder="date or Complete"/></F>
+      </div>
+      <F label="Action Item *"><TA value={f.act} onChange={e=>set("act",e.target.value)} required/></F>
+      <F label="Status / Notes"><TA value={f.notes} onChange={e=>set("notes",e.target.value)}/></F>
+      <div className="flex gap-3"><button type="submit" className="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-2 rounded-xl text-sm">Save</button><button type="button" onClick={onClose} className="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold py-2 rounded-xl text-sm">Cancel</button></div>
+    </form>
+  );
+}
+
+// ─── MAIN APP ─────────────────────────────────────────────────────────────────
+function App() {
+  const [tab, setTab] = useState("dashboard");
+  const [tasks, setTasks] = useState(T0);
+  const [rfis,  setRfis]  = useState(T0_RFIS);
+  const [acts,  setActs]  = useState(T0_AI);
+  const [loaded, setLoaded] = useState(false);
+  const [modal, setModal] = useState(null);
+  const [expanded, setExpanded] = useState({});
+  const [taskExpanded, setTaskExpanded] = useState(null);
+  const [filter, setFilter] = useState({proj:"All",owner:"All",st:"All",type:"All",search:""});
+
+  useEffect(()=>{ recall().then(d=>{ if(d){ if(d.tasks)setTasks(d.tasks); if(d.rfis)setRfis(d.rfis); if(d.acts)setActs(d.acts); } setLoaded(true); }); },[]);
+  useEffect(()=>{ if(loaded) persist({tasks,rfis,acts}); },[tasks,rfis,acts,loaded]);
+
+  const upd = (setter,item) => setter(p=>p.find(x=>x.id===item.id)?p.map(x=>x.id===item.id?item:x):[...p,item]);
+  const del = (setter,id)   => setter(p=>p.filter(x=>x.id!==id));
+
+  // ── compute stats ──
+  const topTasks   = tasks.filter(t=>!t.pid);
+  const overdue    = tasks.filter(t=>{ const d=daysOut(t.due); return d!==null&&d<0&&t.st!=="Complete"; });
+  const soon       = tasks.filter(t=>{ const d=daysOut(t.due); return d!==null&&d>=0&&d<14&&t.st!=="Complete"; });
+  const openRfis   = rfis.filter(r=>r.st==="Open");
+  const openActs   = acts.filter(a=>a.st!=="Complete");
+  const phaseBleed = tasks.filter(t=>t.phAuth&&t.phAuth.includes("PHASE BLEED")&&t.st!=="Complete");
+
+  // ── tree helpers ──
+  const childrenOf = (id) => tasks.filter(t=>t.pid===id);
+  const toggleTree = (id) => setExpanded(p=>({...p,[id]:!p[id]}));
+
+  // ── filter ──
+  const allOwners = [...new Set(tasks.map(t=>t.owner).filter(Boolean))].sort();
+  const vis = tasks.filter(t=>{
+    if(filter.proj!=="All"&&t.proj!==filter.proj) return false;
+    if(filter.owner!=="All"&&t.owner!==filter.owner) return false;
+    if(filter.st!=="All"&&t.st!==filter.st) return false;
+    if(filter.type!=="All"&&t.type!==filter.type) return false;
+    if(filter.search){
+      const q=filter.search.toLowerCase();
+      if(!t.title.toLowerCase().includes(q)&&!t.owner.toLowerCase().includes(q)&&!t.wbs.includes(q)) return false;
+    }
+    return true;
+  });
+
+  // ─── RENDER TASK ROW (recursive) ──────────────────────────────────────────
+  const TaskRow = ({t, depth=0}) => {
+    const d = daysOut(t.due);
+    const urg = urgency(d, t.po);
+    const s = U[urg];
+    const kids = childrenOf(t.id);
+    const hasKids = kids.length>0;
+    const isOpen = expanded[t.id];
+    const isExpanded = taskExpanded===t.id;
+    const TYPE_ICON = {task:"📋",subtask:"🔧",drawing:"📐"};
+
+    return (
+      <>
+        <div className={`${s.row} rounded-lg border mb-1 overflow-hidden`} style={{marginLeft:`${depth*20}px`}}>
+          <div className="flex items-start gap-2 px-3 py-2.5 cursor-pointer" onClick={()=>setTaskExpanded(isExpanded?null:t.id)}>
+            {hasKids && (
+              <button onClick={e=>{e.stopPropagation();toggleTree(t.id);}} className="shrink-0 text-slate-400 hover:text-slate-700 text-xs font-bold w-5 h-5 flex items-center justify-center bg-white rounded border border-slate-200 mt-0.5">
+                {isOpen?"▾":"▸"}
+              </button>
+            )}
+            {!hasKids && <div className="w-5 h-5 shrink-0"/>}
+            <div className={`w-2 h-2 rounded-full shrink-0 mt-1.5 ${s.dot}`}/>
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <span className="text-xs text-slate-400">{TYPE_ICON[t.type]}</span>
+                <span className="text-xs font-mono font-bold text-slate-400">{t.wbs}</span>
+                {t.pri&&<span className="text-xs font-bold text-indigo-600">{t.pri}</span>}
+                <span className={`text-xs px-1.5 py-0.5 rounded-full font-semibold ${SC[t.st]||"bg-slate-100 text-slate-600"}`}>{t.st}</span>
+                {t.phAuth&&t.phAuth.includes("BLEED")&&<span className="text-xs px-1.5 py-0.5 rounded-full font-bold bg-orange-600 text-white">Phase Bleed</span>}
+                {!t.po&&<span className="text-xs px-1.5 py-0.5 rounded-full font-bold bg-red-700 text-white">No PO</span>}
+                {t.blk&&t.blk.toUpperCase().startsWith("BLOCK")&&<span className="text-xs px-1.5 py-0.5 rounded-full font-bold bg-red-100 text-red-700">🚫 Blocked</span>}
+              </div>
+              <div className={`text-sm font-semibold mt-0.5 leading-tight ${t.st==="Complete"?"line-through text-slate-400":"text-slate-800"}`}>
+                {t.title}
+              </div>
+              <div className="text-xs text-slate-500 mt-0.5">{t.owner}{t.sup&&t.sup!=="—"?` / ${t.sup}`:""}</div>
+              {isExpanded&&(
+                <div className="mt-2 space-y-1.5 bg-white rounded-lg p-3 border border-slate-100">
+                  {t.blk&&<div><span className="text-xs font-bold text-orange-700">Blocker: </span><span className="text-xs text-slate-700">{t.blk}</span></div>}
+                  {t.notes&&<div><span className="text-xs font-bold text-slate-500">Notes: </span><span className="text-xs text-slate-600">{t.notes}</span></div>}
+                  <div className="text-xs text-slate-400">Phase Auth: {t.phAuth||"—"} · Due: {t.due||"—"} · WBS: {t.wbs}</div>
+                  {t.pct>0&&<div className="flex items-center gap-2 mt-1"><div className="flex-1 bg-slate-200 rounded-full h-1.5"><div className="bg-indigo-500 h-1.5 rounded-full" style={{width:`${t.pct}%`}}/></div><span className="text-xs text-slate-500">{t.pct}%</span></div>}
+                  <div className="flex gap-2 pt-1 flex-wrap">
+                    <button onClick={e=>{e.stopPropagation();setModal({type:"task",item:t});}} className="text-xs bg-indigo-50 hover:bg-indigo-100 text-indigo-700 px-2.5 py-1 rounded-lg font-semibold">Edit</button>
+                    <button onClick={e=>{e.stopPropagation();upd(setTasks,{...t,st:"Complete",pct:100});setTaskExpanded(null);}} className="text-xs bg-green-50 hover:bg-green-100 text-green-700 px-2.5 py-1 rounded-lg font-semibold">✓ Complete</button>
+                    <button onClick={e=>{e.stopPropagation();if(confirm("Delete?"))del(setTasks,t.id);}} className="text-xs bg-red-50 hover:bg-red-100 text-red-700 px-2.5 py-1 rounded-lg font-semibold ml-auto">Delete</button>
+                  </div>
+                </div>
+              )}
+            </div>
+            <div className="shrink-0 text-right">
+              {d!==null&&<span className={`text-xs font-bold px-2 py-0.5 rounded-lg ${s.badge}`}>{d<0?`${Math.abs(d)}d late`:d===0?"Today":`${d}d`}</span>}
+              {hasKids&&<div className="text-xs text-slate-400 mt-1">{kids.length} items</div>}
+            </div>
+          </div>
+        </div>
+        {isOpen&&kids.map(k=><TaskRow key={k.id} t={k} depth={depth+1}/>)}
+      </>
+    );
+  };
+
+  const TABS = [{id:"dashboard",label:"📊 Dashboard"},{id:"tasks",label:"✅ Tasks"},{id:"rfis",label:"📋 RFIs"},{id:"actions",label:"⚡ Action Items"}];
+
+  return (
+    <div className="min-h-screen bg-slate-50" style={{fontFamily:"'IBM Plex Mono','Courier New',monospace"}}>
+      {/* HEADER */}
+      <div className="bg-slate-900 text-white px-6 py-3">
+        <div className="max-w-7xl mx-auto flex items-center justify-between flex-wrap gap-2">
+          <div>
+            <div className="text-xs font-bold tracking-widest text-slate-400 uppercase">Crusoe Energy · TT / Convergence Controls</div>
+            <h1 className="text-xl font-black tracking-tight">Engineering PM Hub</h1>
+          </div>
+          <div className="flex items-center gap-3 text-xs">
+            {overdue.length>0&&<span className="bg-red-900 text-red-200 px-2 py-1 rounded font-bold">{overdue.length} OVERDUE</span>}
+            {phaseBleed.length>0&&<span className="bg-orange-900 text-orange-200 px-2 py-1 rounded font-bold">{phaseBleed.length} PHASE BLEED</span>}
+            <span className="text-slate-500">Feb 23, 2026</span>
+          </div>
+        </div>
+      </div>
+      {/* TABS */}
+      <div className="bg-white border-b border-slate-200 sticky top-0 z-20">
+        <div className="max-w-7xl mx-auto px-6 flex gap-0 overflow-x-auto">
+          {TABS.map(t=>(
+            <button key={t.id} onClick={()=>setTab(t.id)} className={`px-5 py-3 text-sm font-bold whitespace-nowrap border-b-2 transition-colors ${tab===t.id?"border-indigo-600 text-indigo-700":"border-transparent text-slate-500 hover:text-slate-800"}`}>{t.label}</button>
+          ))}
+        </div>
+      </div>
+
+      <div className="max-w-7xl mx-auto px-6 py-5">
+        {/* ════ DASHBOARD ════ */}
+        {tab==="dashboard"&&(
+          <div>
+            <div className="grid grid-cols-2 md:grid-cols-5 gap-3 mb-6">
+              {[
+                {v:overdue.length,    l:"Overdue",        c:"text-red-600",    bg:"bg-red-50"},
+                {v:soon.length,       l:"Due in 14 days", c:"text-orange-600", bg:"bg-orange-50"},
+                {v:phaseBleed.length, l:"Phase Bleed",    c:"text-amber-700",  bg:"bg-amber-50"},
+                {v:openRfis.length,   l:"Open RFIs",      c:"text-blue-700",   bg:"bg-blue-50"},
+                {v:openActs.length,   l:"Open Actions",   c:"text-indigo-700", bg:"bg-indigo-50"},
+              ].map(({v,l,c,bg})=>(
+                <div key={l} className={`${bg} rounded-xl p-4 shadow-sm border border-white`}>
+                  <div className={`text-3xl font-black font-mono ${c}`}>{v}</div>
+                  <div className="text-xs font-semibold text-slate-600 mt-1">{l}</div>
+                </div>
+              ))}
+            </div>
+            <div className="grid md:grid-cols-2 gap-5">
+              {/* Overdue */}
+              <div className="bg-white rounded-xl shadow-sm border border-slate-100 overflow-hidden">
+                <div className="bg-red-600 text-white px-4 py-2.5 text-sm font-bold">🔴 Overdue ({overdue.length})</div>
+                <div className="divide-y divide-slate-50 max-h-72 overflow-y-auto">
+                  {overdue.slice(0,10).map(t=>{
+                    const d=daysOut(t.due);
+                    return <div key={t.id} onClick={()=>{setTab("tasks");setTaskExpanded(t.id);}} className="px-4 py-2.5 hover:bg-slate-50 cursor-pointer">
+                      <div className="flex items-start justify-between gap-2">
+                        <div><div className="text-xs text-slate-400 font-mono">{t.proj} · {t.wbs}</div><div className="text-sm font-semibold text-slate-800 leading-tight">{t.title}</div><div className="text-xs text-slate-500">{t.owner}</div></div>
+                        <span className="text-xs font-bold bg-red-100 text-red-700 px-2 py-0.5 rounded-full whitespace-nowrap shrink-0">{Math.abs(d)}d late</span>
+                      </div>
+                    </div>;
+                  })}
+                </div>
+              </div>
+              {/* Open RFIs */}
+              <div className="bg-white rounded-xl shadow-sm border border-slate-100 overflow-hidden">
+                <div className="bg-amber-500 text-white px-4 py-2.5 text-sm font-bold">📋 Open RFIs ({openRfis.length})</div>
+                <div className="divide-y divide-slate-50 max-h-72 overflow-y-auto">
+                  {openRfis.map(r=>(
+                    <div key={r.id} onClick={()=>setTab("rfis")} className="px-4 py-2.5 hover:bg-slate-50 cursor-pointer">
+                      <div className="flex items-start justify-between gap-2">
+                        <div><div className="text-xs text-slate-400 font-mono">{r.ref} · {r.cat}</div><div className="text-sm text-slate-800 leading-tight">{r.desc}</div><div className="text-xs text-slate-500">{r.resp||"—"}</div></div>
+                        <div className="flex gap-1 shrink-0">
+                          {r.d!=="N/A"&&<span className={`text-xs px-1.5 py-0.5 rounded font-bold ${r.d==="Yes"?"bg-green-100 text-green-700":"bg-red-100 text-red-700"}`}>D</span>}
+                          {r.g!=="N/A"&&<span className={`text-xs px-1.5 py-0.5 rounded font-bold ${r.g==="Yes"?"bg-green-100 text-green-700":"bg-red-100 text-red-700"}`}>G</span>}
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+              {/* Action Items */}
+              <div className="bg-white rounded-xl shadow-sm border border-slate-100 overflow-hidden">
+                <div className="bg-indigo-700 text-white px-4 py-2.5 text-sm font-bold">⚡ Open Actions ({openActs.length})</div>
+                <div className="divide-y divide-slate-50 max-h-72 overflow-y-auto">
+                  {openActs.map(a=>(
+                    <div key={a.id} onClick={()=>setTab("actions")} className="px-4 py-2.5 hover:bg-slate-50 cursor-pointer">
+                      <div className="flex items-start gap-2">
+                        <span className={`text-xs font-bold px-1.5 py-0.5 rounded-full shrink-0 mt-0.5 ${a.pri==="High"?"bg-red-100 text-red-700":a.pri==="Medium"?"bg-amber-100 text-amber-700":"bg-slate-100 text-slate-600"}`}>{a.pri}</span>
+                        <div><div className="text-xs font-bold text-indigo-600">{a.grp} → {a.own}</div><div className="text-sm text-slate-800 leading-tight">{a.act}</div></div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+              {/* Phase Bleed */}
+              <div className="bg-white rounded-xl shadow-sm border border-slate-100 overflow-hidden">
+                <div className="bg-orange-600 text-white px-4 py-2.5 text-sm font-bold">⚠️ Phase Bleed — Unauthorized Phase 1 Work ({phaseBleed.filter(t=>!t.pid).length} parents)</div>
+                <div className="divide-y divide-slate-50 max-h-72 overflow-y-auto">
+                  {phaseBleed.filter(t=>!t.pid).map(t=>{
+                    const d=daysOut(t.due);
+                    return <div key={t.id} onClick={()=>{setTab("tasks");setTaskExpanded(t.id);}} className="px-4 py-2.5 hover:bg-slate-50 cursor-pointer">
+                      <div className="flex items-start justify-between gap-2">
+                        <div><div className="text-xs text-slate-400 font-mono">{t.proj} · {t.wbs}</div><div className="text-sm font-semibold text-slate-800 leading-tight">{t.title}</div><div className="text-xs text-orange-700">{t.phAuth}</div></div>
+                        {d!==null&&<span className="text-xs font-bold bg-orange-100 text-orange-700 px-2 py-0.5 rounded-full whitespace-nowrap shrink-0">{d<0?`${Math.abs(d)}d late`:`${d}d`}</span>}
+                      </div>
+                    </div>;
+                  })}
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ════ TASKS ════ */}
+        {tab==="tasks"&&(
+          <div>
+            {/* Toolbar */}
+            <div className="flex items-center gap-2 mb-4 flex-wrap">
+              <input value={filter.search} onChange={e=>setFilter(p=>({...p,search:e.target.value}))} placeholder="Search…" className="border border-slate-200 rounded-xl px-3 py-2 text-sm w-44 focus:outline-none focus:ring-2 focus:ring-indigo-400"/>
+              {[{k:"proj",opts:["All","Duroc","Goodnight","RTU Panel","Longhorn"]},{k:"st",opts:["All","Not Started","In Progress","Blocked","Complete"]},{k:"type",opts:["All","task","subtask","drawing"]},{k:"owner",opts:["All",...allOwners]}].map(({k,opts})=>(
+                <select key={k} value={filter[k]} onChange={e=>setFilter(p=>({...p,[k]:e.target.value}))} className="border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400 capitalize">
+                  {opts.map(o=><option key={o}>{o}</option>)}
+                </select>
+              ))}
+              <button onClick={()=>setModal({type:"task",item:{...TDEF,id:gid()}})} className="ml-auto bg-indigo-600 hover:bg-indigo-700 text-white font-semibold px-4 py-2 rounded-xl text-sm">+ Add Task</button>
+            </div>
+            {/* Legend */}
+            <div className="flex items-center gap-4 text-xs text-slate-500 mb-3">
+              <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-red-500 inline-block"/>&nbsp;Overdue</span>
+              <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-orange-400 inline-block"/>&nbsp;&lt;14d</span>
+              <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-amber-400 inline-block"/>&nbsp;14-30d</span>
+              <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-green-400 inline-block"/>&nbsp;&gt;30d</span>
+              <span>📋 task &nbsp;🔧 subtask &nbsp;📐 drawing</span>
+              <span className="ml-auto text-slate-400">{vis.length} tasks · ▸ expand children</span>
+            </div>
+            {/* Flat filter mode vs tree mode */}
+            {(filter.search||filter.st!=="All"||filter.type!=="All"||filter.owner!=="All"||filter.proj!=="All") ? (
+              <div className="space-y-1">
+                {vis.map(t=><TaskRow key={t.id} t={t} depth={0}/>)}
+              </div>
+            ) : (
+              // Tree mode — only render top-level, children rendered recursively
+              <div>
+                {["Duroc","Goodnight"].map(proj=>{
+                  const projTop = topTasks.filter(t=>t.proj===proj);
+                  return (
+                    <div key={proj} className="mb-6">
+                      <div className="text-xs font-black uppercase tracking-widest text-slate-400 mb-2 px-1 flex items-center gap-2">
+                        <span>{proj==="Duroc"?"🏭 DUROC POWER PLANT — Abilene, TX (CRU-25-151)":"🏭 GOODNIGHT POWER PLANT — Amarillo, TX (CRU-25-149)"}</span>
+                      </div>
+                      {["0","1"].map(ph=>{
+                        const phTasks = projTop.filter(t=>t.ph===ph);
+                        if(!phTasks.length) return null;
+                        return (
+                          <div key={ph} className="mb-3">
+                            <div className={`text-xs font-bold px-3 py-1.5 rounded-lg mb-2 inline-block ${ph==="0"?"bg-indigo-100 text-indigo-800":"bg-orange-100 text-orange-800"}`}>
+                              {ph==="0"?"Phase 0 — Preliminary Engineering":"⚠️ Phase 1 — Bleeding In (needs PO auth)"}
+                            </div>
+                            {phTasks.map(t=><TaskRow key={t.id} t={t} depth={0}/>)}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* ════ RFIS ════ */}
+        {tab==="rfis"&&(
+          <div>
+            <div className="flex items-center gap-3 mb-5">
+              <h2 className="text-lg font-black text-slate-800">RFI Tracker</h2>
+              <span className="text-sm text-slate-500">{openRfis.length} open · {rfis.filter(r=>r.st==="Received").length} received</span>
+              <button onClick={()=>setModal({type:"rfi",item:{id:gid()}})} className="ml-auto bg-indigo-600 hover:bg-indigo-700 text-white font-semibold px-4 py-2 rounded-xl text-sm">+ Add RFI</button>
+            </div>
+            {["Crusoe — Engineering","Crusoe — Design Drawings","Crusoe — Standards","EPC","Vendor","Instrumentation","TT Deliverable"].map(cat=>{
+              const cr = rfis.filter(r=>r.cat===cat);
+              if(!cr.length) return null;
+              return (
+                <div key={cat} className="mb-5">
+                  <div className="text-xs font-bold uppercase tracking-widest text-slate-400 mb-2">{cat}</div>
+                  <div className="bg-white rounded-xl shadow-sm border border-slate-100 overflow-hidden">
+                    <table className="w-full text-sm">
+                      <thead><tr className="bg-slate-50 text-xs font-semibold text-slate-500 uppercase tracking-wide">
+                        <th className="px-3 py-2 text-left">Ref</th><th className="px-3 py-2 text-left">Document / Item Requested</th>
+                        <th className="px-3 py-2 text-center">D</th><th className="px-3 py-2 text-center">GN</th><th className="px-3 py-2 text-center">RTU</th>
+                        <th className="px-3 py-2 text-left">Responsible</th><th className="px-3 py-2 text-center">Status</th><th className="px-3 py-2"/>
+                      </tr></thead>
+                      <tbody className="divide-y divide-slate-50">
+                        {cr.map(r=>(
+                          <tr key={r.id} className="hover:bg-slate-50">
+                            <td className="px-3 py-2 font-mono text-xs text-slate-500 whitespace-nowrap">{r.ref}</td>
+                            <td className="px-3 py-2"><div className="font-medium text-slate-800">{r.desc}</div>{r.notes&&<div className="text-xs text-slate-400">{r.notes}</div>}</td>
+                            {[r.d,r.g,r.r].map((v,i)=>(
+                              <td key={i} className="px-3 py-2 text-center"><span className={`text-xs font-bold px-1.5 py-0.5 rounded ${v==="Yes"?"bg-green-100 text-green-700":v==="No"?"bg-red-100 text-red-700":"text-slate-300"}`}>{v==="N/A"?"—":v}</span></td>
+                            ))}
+                            <td className="px-3 py-2 text-xs text-slate-600">{r.resp||"—"}</td>
+                            <td className="px-3 py-2 text-center">
+                              <select value={r.st} onChange={e=>upd(setRfis,{...r,st:e.target.value})} className={`text-xs font-semibold px-2 py-1 rounded-lg border-0 cursor-pointer focus:ring-2 focus:ring-indigo-400 ${SC[r.st]||""}`}>
+                                {["Open","Received","Partial","N/A"].map(s=><option key={s}>{s}</option>)}
+                              </select>
+                            </td>
+                            <td className="px-3 py-2"><button onClick={()=>setModal({type:"rfi",item:r})} className="text-xs text-slate-400 hover:text-indigo-600 font-semibold">Edit</button></td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {/* ════ ACTIONS ════ */}
+        {tab==="actions"&&(
+          <div>
+            <div className="flex items-center gap-3 mb-5">
+              <h2 className="text-lg font-black text-slate-800">Action Items — Weekly I&C Meetings</h2>
+              <span className="text-sm text-slate-500">{openActs.length} open</span>
+              <button onClick={()=>setModal({type:"action",item:{id:gid()}})} className="ml-auto bg-indigo-600 hover:bg-indigo-700 text-white font-semibold px-4 py-2 rounded-xl text-sm">+ Add Action</button>
+            </div>
+            <div className="space-y-2">
+              {acts.map(a=>{
+                const done=a.st==="Complete";
+                return (
+                  <div key={a.id} className={`rounded-xl border overflow-hidden ${done?"bg-slate-50 border-slate-100 opacity-60":a.pri==="High"?"bg-red-50 border-red-100":"bg-white border-slate-200"}`}>
+                    <div className="flex items-start gap-3 px-4 py-3">
+                      <div className="flex flex-col items-center gap-1.5 shrink-0 mt-0.5">
+                        <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${a.pri==="High"?"bg-red-600 text-white":a.pri==="Medium"?"bg-amber-400 text-white":"bg-slate-200 text-slate-600"}`}>{a.pri}</span>
+                        <span className="text-xs font-bold text-indigo-700 bg-indigo-100 px-2 py-0.5 rounded-full">{a.grp}</span>
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="text-sm font-semibold text-slate-800 leading-snug">{a.act}</div>
+                        <div className="text-xs text-slate-500 mt-0.5">Owner: <strong>{a.own||"—"}</strong> · Due: {a.due||"—"}</div>
+                        {a.notes&&<div className="text-xs text-slate-500 mt-1 border-l-2 border-slate-200 pl-2 leading-relaxed">{a.notes}</div>}
+                      </div>
+                      <div className="flex flex-col items-end gap-2 shrink-0">
+                        <select value={a.st} onChange={e=>upd(setActs,{...a,st:e.target.value})} className={`text-xs font-semibold px-2 py-1 rounded-lg border-0 cursor-pointer focus:ring-2 focus:ring-indigo-400 ${SC[a.st]||""}`}>
+                          {["Open","In Progress","Complete","Deferred"].map(s=><option key={s}>{s}</option>)}
+                        </select>
+                        <div className="flex gap-2">
+                          <button onClick={()=>setModal({type:"action",item:a})} className="text-xs text-slate-400 hover:text-indigo-600 font-semibold">Edit</button>
+                          <button onClick={()=>{if(confirm("Delete?"))del(setActs,a.id);}} className="text-xs text-slate-300 hover:text-red-500 font-semibold">Del</button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* MODALS */}
+      {modal?.type==="task"&&<Modal title={modal.item.title?"Edit Task":"New Task"} onClose={()=>setModal(null)}><TaskForm init={modal.item} allTasks={tasks} onSave={f=>{upd(setTasks,{...modal.item,...f});setModal(null);}} onClose={()=>setModal(null)}/></Modal>}
+      {modal?.type==="rfi"&&<Modal title={modal.item.desc?"Edit RFI":"New RFI"} onClose={()=>setModal(null)}><RfiForm init={modal.item} onSave={f=>{upd(setRfis,{...modal.item,...f});setModal(null);}} onClose={()=>setModal(null)}/></Modal>}
+      {modal?.type==="action"&&<Modal title={modal.item.act?"Edit Action":"New Action"} onClose={()=>setModal(null)}><ActionForm init={modal.item} onSave={f=>{upd(setActs,{...modal.item,...f});setModal(null);}} onClose={()=>setModal(null)}/></Modal>}
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App/>);
+
+  </script>
+</body>
+</html>
